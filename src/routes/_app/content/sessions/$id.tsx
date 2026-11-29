@@ -244,7 +244,7 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
             <Link
               to="/content/workshops/$id"
               params={{ id: detail.workshop.id }}
-              className="text-brand hover:underline"
+              className="underline decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground"
             >
               {detail.workshop.title}
             </Link>
