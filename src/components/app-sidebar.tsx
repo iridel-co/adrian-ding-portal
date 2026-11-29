@@ -3,7 +3,6 @@ import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
   Briefcase,
-  Building2,
   CalendarDays,
   ChevronDown,
   CreditCard,
@@ -67,8 +66,7 @@ const CONTENT_GROUP = {
     { title: "Sessions", to: "/content/sessions", icon: CalendarDays },
     { title: "Corporate trainings", to: "/content/corporate-trainings", icon: Briefcase },
     { title: "Media", to: "/content/media", icon: Images },
-    { title: "Tags", to: "/content/tags", icon: Tags },
-    { title: "Industries", to: "/content/industries", icon: Building2 }
+    { title: "Tags", to: "/content/tags", icon: Tags }
   ]
 } as const;
 
