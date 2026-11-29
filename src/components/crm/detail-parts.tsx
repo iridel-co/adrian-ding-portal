@@ -21,8 +21,8 @@ export function DetailHeader({ crumb, title, subtitle, facts, actions }: {
         {crumb}
         <h1 className="font-display text-4xl break-words">{title}</h1>
         {subtitle && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground [&_svg]:size-4">{subtitle}</div>}
-        {/* Two columns on wider screens: facts fill the left column first, then the right. */}
-        {facts && <dl className="mt-3 max-w-3xl text-sm sm:columns-2 sm:gap-x-12">{facts}</dl>}
+        {/* Facts sit side by side in one row and wrap only when the row is full. */}
+        {facts && <dl className="mt-3 flex flex-col text-sm sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-12">{facts}</dl>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -42,7 +42,7 @@ export function Crumb({ children }: { children: ReactNode }) {
 /* One key fact in the header: a quiet icon and label, then the value. Labels share a width so values line up. */
 export function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className="flex break-inside-avoid items-center gap-4 py-1.5">
+    <div className="flex min-w-0 items-start gap-4 py-1.5">
       <dt className="flex w-36 shrink-0 items-center gap-2 text-muted-foreground"><Icon className="size-4 shrink-0" />{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium break-words">{children}</dd>
     </div>
