@@ -308,19 +308,22 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
                 />
               </Field>
             </div>
-            <Field
-              label="Registration closes"
-              htmlFor="registrationCutoff"
-              errors={fieldErrors.registrationCutoff}
-              hint="Leave empty to close registration when the session starts."
-            >
-              <Input
-                id="registrationCutoff"
-                type="datetime-local"
-                value={values.registrationCutoff}
-                onChange={(event) => setField("registrationCutoff", event.target.value)}
-              />
-            </Field>
+            {/* Same grid as the rows above, so this field is as wide as "Starts each day". */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="Registration closes"
+                htmlFor="registrationCutoff"
+                errors={fieldErrors.registrationCutoff}
+                hint="Leave empty to close registration when the session starts."
+              >
+                <Input
+                  id="registrationCutoff"
+                  type="datetime-local"
+                  value={values.registrationCutoff}
+                  onChange={(event) => setField("registrationCutoff", event.target.value)}
+                />
+              </Field>
+            </div>
           </FormSection>
 
           <FormSection icon={MapPin} title="Venue">

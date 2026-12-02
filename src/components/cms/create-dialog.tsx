@@ -42,7 +42,9 @@ export function CreateDialogContent({
 }: CreateDialogContentProps) {
   return (
     <DialogContent className="gap-0 overflow-hidden p-0">
+      {/* min-w-0 lets a long value, like a workshop title, shrink instead of widening the dialog. */}
       <form
+        className="min-w-0"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();

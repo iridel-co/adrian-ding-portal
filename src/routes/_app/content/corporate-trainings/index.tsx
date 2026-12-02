@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_app/content/corporate-trainings/")({
 type StatusFilter = z.infer<typeof statusFilterSchema>;
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "active", label: "All" },
+  { value: "active", label: "All but archived" },
   { value: "draft", label: "Draft" },
   { value: "published", label: "Published" },
   { value: "archived", label: "Archived" }

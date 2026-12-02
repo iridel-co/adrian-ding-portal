@@ -21,8 +21,8 @@ export function DetailHeader({ crumb, title, subtitle, facts, actions }: {
         {crumb}
         <h1 className="font-display text-4xl break-words">{title}</h1>
         {subtitle && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground [&_svg]:size-4">{subtitle}</div>}
-        {/* Facts sit side by side in one row and wrap only when the row is full. */}
-        {facts && <dl className="mt-3 flex flex-col text-sm sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-12">{facts}</dl>}
+        {/* Facts fill a two-column grid, row by row, so each row lines up. */}
+        {facts && <dl className="mt-3 grid max-w-4xl text-sm sm:grid-cols-2 sm:gap-x-12">{facts}</dl>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
