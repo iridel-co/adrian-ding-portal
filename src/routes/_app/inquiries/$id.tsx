@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { inquirySearchSchema } from "@/features/crm/inquiry-navigation";
-import type { InquiryStatus } from "@/features/crm/lifecycle";
+import type { HistoricalInquiryStatus, InquiryStatus } from "@/features/crm/lifecycle";
 import { inquiryQueryOptions } from "@/features/crm/queries";
 import { formatCrmTime, inquiryStatusLabels, inquiryStatusVariants, isInquiryOverdue } from "@/features/crm/presentation";
 import { formatDate, formatDateRange } from "@/features/shared/format";
@@ -42,7 +42,7 @@ function InquiryDetail({ id }: { id: string }) {
   const search = Route.useSearch();
   const [offset, setOffset] = useState(0);
   // Keep entered values if a failed refresh temporarily hides the detail panels.
-  const [draft, setDraft] = useState<InquiryDraft>({ selected: null, expectedStatus: "NEW", value: null, reason: "", validation: "" });
+  const [draft, setDraft] = useState<InquiryDraft>({ selected: null, expectedStatus: "INQUIRY", value: null, reason: "", validation: "" });
   const result = useQuery(inquiryQueryOptions(id, offset));
   const inquiry = result.data;
   const crumb = <Link to="/inquiries" search={search} className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -151,9 +151,9 @@ function InquiryDetail({ id }: { id: string }) {
 
 /* What each recorded status change looks like in the activity trail. */
 const STATUS_EVENTS: Partial<Record<InquiryStatus, { title: string; icon: LucideIcon; tone: TimelineTone }>> = {
-  CONTACTED: { title: "First reply recorded", icon: MailCheck, tone: "info" },
-  PROPOSAL_SENT: { title: "Proposal sent", icon: FileText, tone: "info" },
-  WON: { title: "Marked won", icon: Trophy, tone: "success" },
+  INQUIRY: { title: "Inquiry received", icon: Inbox, tone: "info" },
+  TENTATIVE: { title: "Marked tentative", icon: FileText, tone: "info" },
+  DEFINITE: { title: "Marked definite", icon: Trophy, tone: "success" },
   LOST: { title: "Marked lost", icon: CircleX, tone: "neutral" },
   SPAM: { title: "Marked spam", icon: Ban, tone: "neutral" }
 };
@@ -164,8 +164,12 @@ function HistoryEntry({ entry }: { entry: History }) {
   const actor = changes.actor?.to;
   const event = changes.emailRetry
     ? { title: "Email retry attempted", icon: RotateCw, tone: "warning" as const }
-    : (changes.status?.to && STATUS_EVENTS[changes.status.to]) || { title: "Status changed", icon: CircleDot, tone: "neutral" as const };
-  const status = (value: InquiryStatus | null) => value
+    : changes.contactedAt
+      ? { title: "First reply recorded", icon: MailCheck, tone: "info" as const }
+      : changes.proposalSentAt
+        ? { title: "Proposal sent", icon: FileText, tone: "info" as const }
+    : (changes.status?.to && STATUS_EVENTS[changes.status.to as InquiryStatus]) || { title: "Status changed", icon: CircleDot, tone: "neutral" as const };
+  const status = (value: HistoricalInquiryStatus | null) => value
     ? <Badge variant={inquiryStatusVariants[value]}>{inquiryStatusLabels[value]}</Badge>
     : <span className="text-muted-foreground">Not recorded</span>;
   const pesos = (value: number | null) => value === null ? "Not recorded" : formatPesos(value);

@@ -75,7 +75,7 @@ function InquiriesPage() {
 }
 
 /* Each row keeps its own draft, so a half-filled dialog survives a list refresh. */
-function InquiryRowActions({ inquiry }: { inquiry: { id: string; status: InquiryStatus } }) {
+function InquiryRowActions({ inquiry }: { inquiry: { id: string; status: InquiryStatus; contactedAt: Date | null; proposalSentAt: Date | null } }) {
   const [draft, setDraft] = useState<InquiryDraft>({ selected: null, expectedStatus: inquiry.status, value: null, reason: "", validation: "" });
   return <InquiryActions inquiry={inquiry} draft={draft} setDraft={setDraft} compact />;
 }
