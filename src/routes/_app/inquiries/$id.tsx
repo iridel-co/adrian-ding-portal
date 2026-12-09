@@ -11,6 +11,8 @@ import { DetailSkeleton } from "@/components/table/detail-skeleton";
 import { DetailHeader, Fact, InfoCard, InfoList, InfoRow, TimelineItem, type TimelineTone } from "@/components/crm/detail-parts";
 import { InquiryActions, type InquiryDraft } from "@/components/crm/inquiry-actions";
 import { InquiryEmails } from "@/components/crm/inquiry-emails";
+import { InquiryContacts } from "@/components/crm/inquiry-contacts";
+import { inquiryDurationLabels } from "@/features/crm/schemas";
 import { RefreshButton } from "@/components/refresh-button";
 import { ProgramChip } from "@/components/crm/program-chip";
 import { Badge } from "@/components/ui/badge";
@@ -64,16 +66,17 @@ function InquiryDetail({ id }: { id: string }) {
     <DetailHeader
       crumb={crumb}
       title={inquiry.company}
-      subtitle={<><UserRound />{inquiry.fullName}{inquiry.role && <><span aria-hidden="true">·</span>{inquiry.role}</>}</>}
+      subtitle={<><UserRound />{inquiry.fullName ?? "Contact name not supplied"}{inquiry.role && <><span aria-hidden="true">·</span>{inquiry.role}</>}</>}
       facts={<>
         <Fact icon={CircleDot} label="Status">
           <Badge variant={inquiryStatusVariants[inquiry.status]}>{inquiryStatusLabels[inquiry.status]}</Badge>
           {overdue && <Badge variant="destructive">First reply overdue</Badge>}
         </Fact>
-        <Fact icon={Presentation} label="Programme"><ProgramChip program={inquiry.program} /></Fact>
+        <Fact icon={Presentation} label="Programme"><span className="flex flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></Fact>
         <Fact icon={Inbox} label="Received">{formatCrmTime(inquiry.createdAt)}</Fact>
         {inquiry.contactedAt
           ? <Fact icon={MailCheck} label="First reply">{formatCrmTime(inquiry.contactedAt)}</Fact>
+          : inquiry.hasContactRoute === false ? <Fact icon={CalendarClock} label="First reply">Missing contact information</Fact>
           : <Fact icon={CalendarClock} label="First reply due"><span className={overdue ? "text-destructive" : undefined}>{formatCrmTime(inquiry.slaDueAt)}</span></Fact>}
         {inquiry.estimatedValueCentavos !== null && <Fact icon={Wallet} label="Proposal value">
           <span className="text-emerald-700 dark:text-emerald-400">{formatPesos(inquiry.estimatedValueCentavos)}</span>
@@ -102,16 +105,20 @@ function InquiryDetail({ id }: { id: string }) {
         {/* No items-start: the two cards stretch to the taller one, so they always match. */}
         <div className="mt-3 grid gap-6 lg:grid-cols-2">
           <InfoCard icon={Contact} title="Contact">
+            <p className="mb-3 text-xs text-muted-foreground">Original submission</p>
+            {!inquiry.fullName && !inquiry.email && !inquiry.phone && <p className="mb-3 text-sm text-muted-foreground">No contact details supplied.</p>}
             <InfoList>
-              <InfoRow icon={UserRound} label="Name">{inquiry.fullName}</InfoRow>
-              <InfoRow icon={BriefcaseBusiness} label="Role">{inquiry.role}</InfoRow>
-              <InfoRow icon={Mail} label="Email"><a className="break-all text-brand underline-offset-4 hover:underline" href={`mailto:${inquiry.email}`}>{inquiry.email}</a></InfoRow>
-              <InfoRow icon={Phone} label="Phone"><a className="text-brand underline-offset-4 hover:underline" href={`tel:${inquiry.phone}`}>{inquiry.phone}</a></InfoRow>
+              <InfoRow icon={UserRound} label="Name">{inquiry.fullName ?? "Not supplied"}</InfoRow>
+              <InfoRow icon={BriefcaseBusiness} label="Designation">{inquiry.role}</InfoRow>
+              <InfoRow icon={Mail} label="Email">{inquiry.email ? <a className="break-all text-brand underline-offset-4 hover:underline" href={`mailto:${inquiry.email}`}>{inquiry.email}</a> : "Not supplied"}</InfoRow>
+              <InfoRow icon={Phone} label="Phone">{inquiry.phone ? <a className="text-brand underline-offset-4 hover:underline" href={`tel:${inquiry.phone}`}>{inquiry.phone}</a> : "Not supplied"}</InfoRow>
             </InfoList>
+            <InquiryContacts inquiryId={inquiry.id} contacts={inquiry.contacts} />
           </InfoCard>
           <InfoCard icon={GraduationCap} title="Training Request">
             <InfoList>
-              <InfoRow icon={Presentation} label="Programme"><ProgramChip program={inquiry.program} /></InfoRow>
+              <InfoRow icon={Presentation} label="Programme"><span className="flex flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></InfoRow>
+              <InfoRow icon={CalendarClock} label="Duration">{inquiry.duration ? inquiryDurationLabels[inquiry.duration as keyof typeof inquiryDurationLabels] : "Not recorded"}</InfoRow>
               <InfoRow icon={Users} label="Attendees">{inquiry.attendees}</InfoRow>
               <InfoRow icon={CalendarDays} label="Target dates">{targetDates}</InfoRow>
               <InfoRow icon={MapPin} label="Venue">{inquiry.venue}</InfoRow>
@@ -130,7 +137,7 @@ function InquiryDetail({ id }: { id: string }) {
 
       <TabsContent value="history" forceMount className={TAB_PANEL}>
         <div className="mt-3 flex flex-col gap-6">
-          <InquiryEmails inquiryId={inquiry.id} jobs={inquiry.emailJobs} />
+          <InquiryEmails inquiryId={inquiry.id} jobs={inquiry.emailJobs} hasSubmittedEmail={Boolean(inquiry.email)} />
           <InfoCard icon={HistoryIcon} title="Activity" description="What staff recorded on this inquiry, newest first.">
             {inquiry.history.length === 0 && offset === 0 && <p className="mb-5 text-sm text-muted-foreground">No staff actions yet. Use the buttons at the top to record progress.</p>}
             <ol>
@@ -164,6 +171,10 @@ function HistoryEntry({ entry }: { entry: History }) {
   const actor = changes.actor?.to;
   const event = changes.emailRetry
     ? { title: "Email retry attempted", icon: RotateCw, tone: "warning" as const }
+    : changes.contactAdded
+      ? { title: "Company contact added", icon: UserRound, tone: "info" as const }
+    : changes.contactEdited
+      ? { title: "Company contact edited", icon: UserRound, tone: "info" as const }
     : changes.contactedAt
       ? { title: "First reply recorded", icon: MailCheck, tone: "info" as const }
       : changes.proposalSentAt
@@ -177,6 +188,12 @@ function HistoryEntry({ entry }: { entry: History }) {
   return <TimelineItem icon={event.icon} tone={event.tone} title={event.title}
     meta={<>{actor ? <><span className="font-medium text-foreground">{actor.name}</span> ({actor.email})</> : "Staff"} · {formatCrmTime(entry.createdAt)}</>}>
     {changes.status && <p className="flex flex-wrap items-center gap-1.5">{status(changes.status.from)}<ArrowRight className="size-3.5 text-muted-foreground" />{status(changes.status.to)}</p>}
+    {changes.contactAdded?.to && <p>{changes.contactAdded.to.name} · {changes.contactAdded.to.email ?? "Email not supplied"} · {changes.contactAdded.to.phone ?? "Phone not supplied"}</p>}
+    {changes.contactEdited && <div className="space-y-1">{(["name", "email", "phone"] as const).map(field => {
+      const before = changes.contactEdited?.from?.[field];
+      const after = changes.contactEdited?.to?.[field];
+      return before === after ? null : <p key={field} className="break-words">{field === "name" ? "Name" : field === "email" ? "Email" : "Phone"}: {before ?? "Not supplied"} → {after ?? "Not supplied"}</p>;
+    })}</div>}
     {changes.estimatedValueCentavos && <p className="text-muted-foreground">Proposal value <span className="font-medium text-foreground">{pesos(changes.estimatedValueCentavos.from)}</span> → <span className="font-medium text-foreground">{pesos(changes.estimatedValueCentavos.to)}</span></p>}
     {changes.lostReason?.to && <blockquote className="border-l-2 pl-3 whitespace-pre-wrap break-words text-muted-foreground">{changes.lostReason.to}</blockquote>}
     {changes.emailRetry?.to && <p className="text-muted-foreground">Attempt {changes.emailRetry.to.attemptCount} recorded. See Email delivery for the current result.</p>}

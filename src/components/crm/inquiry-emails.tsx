@@ -26,7 +26,7 @@ const EMAIL_STATE_VARIANTS: Record<string, "success" | "warning" | "info" | "neu
   [CrmEmailState.Sent]: "success", [CrmEmailState.Pending]: "warning", [CrmEmailState.Sending]: "info",
   [CrmEmailState.Failed]: "destructive", [CrmEmailState.NeedsReconciliation]: "destructive", [CrmEmailState.Skipped]: "neutral"
 };
-export function InquiryEmails({ inquiryId, jobs }: { inquiryId: string; jobs: EmailJob[] }) {
+export function InquiryEmails({ inquiryId, jobs, hasSubmittedEmail = true }: { inquiryId: string; jobs: EmailJob[]; hasSubmittedEmail?: boolean }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const retry = useMutation({
@@ -44,6 +44,7 @@ export function InquiryEmails({ inquiryId, jobs }: { inquiryId: string; jobs: Em
   const selectedJob = jobs.find(job => job.id === selected);
   return <InfoCard icon={Mail} title="Email Delivery" flush
     description="Accepted means the email provider took the message, not that it reached the inbox.">
+    {!hasSubmittedEmail && <p className="px-6 pb-4 text-sm text-muted-foreground">Customer acknowledgment was not applicable: no email was supplied with the inquiry.</p>}
     {jobs.length === 0 ? <p className="px-6 pb-6 text-sm text-muted-foreground">No emails recorded.</p> : <Table>
       <TableHeader><TableRow>
         <TableHead>Email</TableHead><TableHead>Status</TableHead><TableHead>Attempts</TableHead>

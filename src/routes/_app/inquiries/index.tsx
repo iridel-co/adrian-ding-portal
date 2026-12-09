@@ -60,10 +60,10 @@ function InquiriesPage() {
         <TableBody>{inquiries.data.items.map(item => <TableRow key={item.id} data-state={selection.isSelected(item.id) ? "selected" : undefined}>
           <SelectCell checked={selection.isSelected(item.id)} onChange={checked => selection.toggle(item.id, checked)} label={`Select ${item.company}`} />
           <TableCell className="whitespace-normal"><Link to="/inquiries/$id" params={{ id: item.id }} search={search} className={tableRowLinkClass}>{item.company}</Link><p className="mt-0.5 text-muted-foreground">{item.fullName}</p><p className="text-xs text-muted-foreground break-all">{item.email}</p></TableCell>
-          <TableCell className="max-w-64 whitespace-normal"><ProgramChip program={item.program} /></TableCell>
+          <TableCell className="max-w-64 whitespace-normal"><span className="flex flex-wrap gap-1">{(item.programs ?? [item.program]).map(program => <ProgramChip key={program} program={program} />)}</span></TableCell>
           <TableCell><Badge variant={inquiryStatusVariants[item.status]}>{inquiryStatusLabels[item.status]}</Badge></TableCell>
           <TableCell>{formatCrmTime(item.createdAt)}</TableCell>
-          <TableCell>{formatCrmTime(item.slaDueAt)}{isInquiryOverdue(item) && <Badge variant="destructive" className="mt-1 flex">Overdue</Badge>}</TableCell>
+          <TableCell>{item.hasContactRoute === false ? "Missing contact information" : item.contactedAt ? "Reply recorded" : formatCrmTime(item.slaDueAt)}{isInquiryOverdue(item) && <Badge variant="destructive" className="mt-1 flex">Overdue</Badge>}</TableCell>
           <RowActions><InquiryRowActions inquiry={item} /></RowActions>
         </TableRow>)}</TableBody>
       </Table>}

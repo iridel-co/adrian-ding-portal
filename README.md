@@ -108,6 +108,11 @@ does not send emails. The QR image is a preview placeholder.
 
 ## Corporate inquiries
 
+The [version 2 contract](docs/crm/INQUIRY-V2.md) adds optional corporate contact
+details, multiple programmes and duration while accepting the existing form.
+Staff can add company contacts inside an inquiry; additions are audited and
+do not redirect saved emails. Apply migrations before deploying this code.
+
 ### Admin-managed contact details
 
 After applying the `crm_contact_settings` migration, admins can open

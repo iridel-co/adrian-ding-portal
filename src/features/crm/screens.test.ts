@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
   headers: [] as Record<string, unknown>[], result: {} as Record<string, unknown>, query: vi.fn(), search: { status: "all", search: "", offset: 0, limit: 50 }, access: vi.fn(), navigate: vi.fn(), mutate: vi.fn(), recordMilestone: vi.fn(), invalidate: vi.fn(), mutationError: null as Error | null }));
-vi.mock("./functions", () => ({ $crmAccess: harness.access, $listInquiries: vi.fn(), $getInquiry: vi.fn(), $changeInquiry: vi.fn(), $recordInquiryMilestone: harness.recordMilestone, $retryInquiryEmail: vi.fn() }));
+vi.mock("./functions", () => ({ $editInquiryContact: vi.fn(), $addInquiryContact: vi.fn(), $crmAccess: harness.access, $listInquiries: vi.fn(), $getInquiry: vi.fn(), $changeInquiry: vi.fn(), $recordInquiryMilestone: harness.recordMilestone, $retryInquiryEmail: vi.fn() }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
   useQuery: (options: unknown) => { harness.query(options); return harness.result; },
@@ -75,6 +75,24 @@ describe("Staff inquiry screens", () => {
     harness.result.data = { items: [inquiry], hasMore: false };
     const html = render(ListRoute);
     for (const text of ["Sample Company", "Maya", "Leadership", "First reply due", "Overdue", "Page 1"]) expect(html).toContain(text);
+  });
+  it("shows missing contact details safely, multiple programmes, duration and additional contacts", () => {
+    harness.result.data = { ...inquiry, fullName: null, email: null, phone: null, hasContactRoute: false,
+      programs: ["Leadership", "Coaching"], duration: "pocket", contacts: [{ id: "contact", name: "Jo <Staff>", email: null, phone: null, createdAt: new Date() }] };
+    const html = render(DetailRoute);
+    for (const text of ["No contact details supplied", "Missing contact information", "Coaching", "Pocket (2 hrs)", "Designation", "Add contact", "Jo &lt;Staff&gt;", "acknowledgment was not applicable"]) expect(html).toContain(text);
+    expect(html).not.toContain("First reply overdue");
+    expect(html).not.toContain("mailto:null");
+    expect(html).not.toContain("tel:null");
+    expect(html).toContain("Edit contact Jo &lt;Staff&gt;");
+  });
+  it("shows before/after details and actor for contact edits in history", () => {
+    harness.result.data = { ...inquiry, history: [{ id: "edit", createdAt: new Date(), changes: {
+      contactEdited: { from: { name: "Old Person", email: "old@company.test", phone: null }, to: { name: "New Person", email: null, phone: "+639171234567" } },
+      actor: { to: { name: "Editor", email: "editor@company.test" } }
+    } }] };
+    const html = render(DetailRoute);
+    for (const text of ["Company contact edited", "Old Person", "New Person", "old@company.test", "Not supplied", "Editor"]) expect(html).toContain(text);
   });
   it("shows loading/empty/error states and hides cached customer data on errors", () => {
     harness.result.isPending = true;

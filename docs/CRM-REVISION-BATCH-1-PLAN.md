@@ -2,8 +2,15 @@
 
 Date: December 8, 2026
 
-Status: first implementation slice in progress on `feat/crm-inquiry-stages`; the
-remaining contact and payment slices are still planning-only.
+Status (December 9): slice 1 committed on `feat/crm-inquiry-stages` after Bryan's
+successful manual test. Slice 2 is implemented locally and awaiting database
+integration/manual acceptance and Ced's public form integration. Slice 3 remains
+planning-only. Nothing in this status establishes hosted deployment.
+
+Slice 2 decisions approved by Bryan on December 9: version 2 requests with
+optional name/email/phone, required programme selections and duration; retain
+unversioned requests unchanged; use Pocket at two hours provisionally. See
+`docs/crm/INQUIRY-V2.md` for the exact API handoff and acceptance checks.
 
 ## Outcome and ownership
 
@@ -183,6 +190,9 @@ stop after an actual first reply regardless of stage.
 - [ ] Add editing, archiving, primary-contact selection, or cross-inquiry contact
   sharing only if the agreed workflow requires them; they are not stated add-contact
   requirements in the minutes.
+  Bryan approved editing additional contacts on December 9. Name/email/phone
+  edits now include before/after audit history and stale-edit protection. The
+  submitted contact stays preserved; archiving/primary/shared contacts remain out.
 
 #### Revised intake and communication
 

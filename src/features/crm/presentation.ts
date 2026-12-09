@@ -23,8 +23,8 @@ export const inquiryStatusOptions = [
   ...corporateInquiryStatus.enumValues.map(status => ({ value: status, label: inquiryStatusLabels[status] }))
 ];
 
-export function isInquiryOverdue(inquiry: { status: InquiryStatus; slaDueAt: Date | string; contactedAt?: Date | string | null }, now = Date.now()) {
-  return inquiry.status === "INQUIRY" && inquiry.contactedAt == null && new Date(inquiry.slaDueAt).getTime() < now;
+export function isInquiryOverdue(inquiry: { status: InquiryStatus; slaDueAt: Date | string; contactedAt?: Date | string | null; hasContactRoute?: boolean }, now = Date.now()) {
+  return inquiry.status === "INQUIRY" && inquiry.contactedAt == null && inquiry.hasContactRoute !== false && new Date(inquiry.slaDueAt).getTime() < now;
 }
 
 export function canRetryEmail(job: { state: string; leaseExpiresAt: Date | string | null }, now = Date.now()) {
@@ -47,6 +47,8 @@ const messages: Record<string, string> = {
   [AccessErrorCode.AccessUnavailable]: "Unable to check inquiry access. Try again.",
   [CrmErrorCode.Unavailable]: "Unable to load or save this inquiry. Try again.",
   [IntakeErrorCode.InquiryNotFound]: "This inquiry could not be found.",
+  [IntakeErrorCode.InquiryContactNotFound]: "This contact could not be found on this inquiry. Refresh and try again.",
+  [IntakeErrorCode.InquiryContactChanged]: "Another staff member edited this contact. Your input has been kept. Close and reopen the editor to review the latest details.",
   [IntakeErrorCode.InquiryStatusChanged]: "Another staff member changed this inquiry. Review the latest status before trying again. Your input has been kept.",
   [IntakeErrorCode.InvalidInquiryTransition]: "This action is no longer available. Refresh and review the inquiry.",
   [IntakeErrorCode.EmailUnavailable]: "Email sending is disabled or the saved message contains placeholders. Contact your portal administrator.",
