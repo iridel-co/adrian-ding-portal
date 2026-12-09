@@ -31,3 +31,8 @@ export const updatePaymentAccountInput = z.object({ id: z.uuid(), ...accountFiel
 export const paymentAccountIdInput = z.object({ id: z.uuid() });
 
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+
+export const paymentSelectionInput = z.object({
+  accountIds: z.array(z.uuid()).min(1).max(3).refine(ids => new Set(ids).size === ids.length, "Choose each account only once."),
+  primaryId: z.uuid()
+}).refine(data => data.accountIds.includes(data.primaryId), "The primary must be one of the selected accounts.");

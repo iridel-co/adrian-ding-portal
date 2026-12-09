@@ -2,5 +2,5 @@ import { RegistrationPaymentEmail } from "../src/features/crm/registration-templ
 import { registrant, course, session, account } from "./_data";
 
 export default function Preview() {
-  return <RegistrationPaymentEmail registrant={registrant} course={course} session={session} account={account} qrUrl="/static/payment-qr.svg" />;
+  return <RegistrationPaymentEmail registrant={registrant} course={course} session={session} destinations={[{ account, qrUrl: "/static/payment-qr.svg" }]} />;
 }

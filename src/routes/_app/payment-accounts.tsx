@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Archive, ArchiveRestore, CircleCheck, Pencil, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, CircleCheck, CircleMinus, Star, Pencil, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -52,6 +52,8 @@ import {
 } from "@/components/ui/table";
 import {
   $activatePaymentAccount,
+  $deactivatePaymentAccount,
+  $makePrimaryPaymentAccount,
   $archivePaymentAccount,
   $createPaymentAccount,
   $restorePaymentAccount,
@@ -73,11 +75,12 @@ export const Route = createFileRoute("/_app/payment-accounts")({
 
 const METHOD_LABELS: Record<PaymentMethod, string> = { bank: "Bank", gcash: "GCash", maya: "Maya" };
 
-type PaymentAccountStatus = "active" | "available" | "archived";
+type PaymentAccountStatus = "primary" | "active" | "available" | "archived";
 
 const PAYMENT_ACCOUNT_STATUS_DISPLAY = {
-  active: { label: "Active", variant: "success" },
-  available: { label: "Available", variant: "info" },
+  primary: { label: "Primary", variant: "success" },
+  active: { label: "Active / Shown", variant: "success" },
+  available: { label: "Inactive", variant: "info" },
   archived: { label: "Archived", variant: "neutral" }
 } as const satisfies Record<PaymentAccountStatus, StatusDisplay>;
 
@@ -89,13 +92,14 @@ function maskAccountNumber(value: string) {
 function paymentAccountStatus(account: PaymentAccount): StatusDisplay {
   return account.archivedAt
     ? PAYMENT_ACCOUNT_STATUS_DISPLAY.archived
+    : account.isPrimary ? PAYMENT_ACCOUNT_STATUS_DISPLAY.primary
     : account.selectedForNewRegistrations
       ? PAYMENT_ACCOUNT_STATUS_DISPLAY.active
       : PAYMENT_ACCOUNT_STATUS_DISPLAY.available;
 }
 
 type ConfirmedAccountAction = {
-  kind: "activate" | "archive";
+  kind: "activate" | "archive" | "deactivate" | "primary";
   account: PaymentAccount;
 };
 
@@ -119,6 +123,16 @@ function PaymentAccountsPage() {
     onSuccess: async () => { toast.success("Payment account is now used for new registrations."); await refresh(); },
     onError: (error) => toast.error(errorMessage(error))
   });
+  const deactivate = useMutation({
+    mutationFn: (id: string) => $deactivatePaymentAccount({ data: { id } }),
+    onSuccess: async () => { toast.success("Account removed from new payment instructions."); await refresh(); },
+    onError: (error) => toast.error(errorMessage(error))
+  });
+  const primary = useMutation({
+    mutationFn: (id: string) => $makePrimaryPaymentAccount({ data: { id } }),
+    onSuccess: async () => { toast.success("Primary payment account updated."); await refresh(); },
+    onError: (error) => toast.error(errorMessage(error))
+  });
   const archive = useMutation({
     mutationFn: (id: string) => $archivePaymentAccount({ data: { id } }),
     onSuccess: async () => { toast.success("Payment account archived."); await refresh(); },
@@ -132,7 +146,7 @@ function PaymentAccountsPage() {
 
   return <ContentListPage
     title="Payment accounts"
-    description="The account details and QR code sent in new workshop payment instructions."
+    description="Show 1–3 accounts in new payment emails: one primary, followed by up to two alternatives. Choose a replacement primary before removing the current one."
     action={<div className="flex gap-2">
       <Button variant="outline" onClick={() => void accounts.refetch()} disabled={accounts.isFetching}>Refresh</Button>
       {isAdmin && <Button variant="brand" onClick={() => setEditing(null)}><Plus /> Add account</Button>}
@@ -145,7 +159,7 @@ function PaymentAccountsPage() {
     <CrmReadState pending={accounts.isPending} error={accounts.error} retry={() => void accounts.refetch()}
       loadingMessage="Loading payment accounts…" accessTitle="Payment-account access unavailable" errorMessage={errorMessage} />
     {!accounts.isError && accounts.data && <TableCard>
-      {accounts.data.items.length === 0 ? <EmptyState>No payment accounts yet.</EmptyState> : <Table>
+      {accounts.data.items.length === 0 ? <EmptyState>No payment accounts yet. An admin must add and select a primary before new registrations can be accepted.</EmptyState> : <Table>
       <TableHeader><TableRow>{([['method', 'Channel'], ['providerName', 'Pay to'], ['accountName', 'Account']] as const).map(([key, label]) =>
         <SortableTableHead key={key} active={search.sort === key} direction={search.direction}
           onClick={() => void navigate({ search: { ...search, sort: key, direction: search.sort === key && search.direction === "asc" ? "desc" : "asc", offset: 0 } })}>{label}</SortableTableHead>
@@ -161,7 +175,9 @@ function PaymentAccountsPage() {
           <RowActions>
             {isAdmin && !account.archivedAt && <>
               <RowAction icon={Pencil} label="Edit account" onClick={() => setEditing(account)} />
-              {!account.selectedForNewRegistrations && <RowAction icon={CircleCheck} label="Set as active" disabled={activate.isPending || !account.qrMediaId} onClick={() => setConfirming({ kind: "activate", account })} />}
+              {!account.selectedForNewRegistrations && <RowAction icon={CircleCheck} label="Show in payment emails" disabled={activate.isPending || !account.qrMediaId} onClick={() => setConfirming({ kind: "activate", account })} />}
+              {!account.isPrimary && <RowAction icon={Star} label="Make primary" disabled={primary.isPending || !account.qrMediaId} onClick={() => setConfirming({ kind: "primary", account })} />}
+              {account.isActive && !account.isPrimary && <RowAction icon={CircleMinus} label="Remove from payment emails" disabled={deactivate.isPending} onClick={() => setConfirming({ kind: "deactivate", account })} />}
               {!account.isActive && !account.selectedForNewRegistrations && <RowAction icon={Archive} label="Archive account" tone="destructive" onClick={() => setConfirming({ kind: "archive", account })} />}
             </>}
             {isAdmin && account.archivedAt && <RowAction icon={ArchiveRestore} label="Restore account" onClick={() => action(restore, account.id)} />}
@@ -177,25 +193,27 @@ function PaymentAccountsPage() {
     <AlertDialog open={confirming !== null} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{confirming?.kind === "archive" ? "Archive this payment account?" : "Use this payment account for new registrations?"}</AlertDialogTitle>
+          <AlertDialogTitle>{confirming?.kind === "archive" ? "Archive this payment account?" : confirming?.kind === "primary" ? "Make this the primary payment account?" : confirming?.kind === "deactivate" ? "Remove this account from payment emails?" : "Show this account in payment emails?"}</AlertDialogTitle>
           <AlertDialogDescription>
             {confirming?.kind === "archive"
               ? `${confirming.account.providerName} will be hidden from the active list. You can restore it later.`
-              : `${confirming?.account.providerName ?? "This account"} will replace the current payment account in new workshop instructions.`}
+              : confirming?.kind === "primary" ? `${confirming.account.providerName} will appear first. The previous primary stays as an alternative. At most three accounts can be shown.`
+              : confirming?.kind === "deactivate" ? `${confirming.account.providerName} will no longer appear in new instructions. Existing emails keep their saved details.`
+              : `${confirming?.account.providerName ?? "This account"} will be added to new instructions, up to three accounts total. The first selected account becomes primary. Existing emails keep their saved details.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{confirming?.kind === "archive" ? "Keep account" : "Keep current account"}</AlertDialogCancel>
+          <AlertDialogCancel>{confirming?.kind === "archive" ? "Keep account" : "Cancel"}</AlertDialogCancel>
           <AlertDialogAction
             variant={confirming?.kind === "archive" ? "destructive" : "default"}
-            disabled={archive.isPending || activate.isPending}
+            disabled={archive.isPending || activate.isPending || primary.isPending || deactivate.isPending}
             onClick={() => {
               if (!confirming) return;
-              action(confirming.kind === "archive" ? archive : activate, confirming.account.id);
+              action(confirming.kind === "archive" ? archive : confirming.kind === "primary" ? primary : confirming.kind === "deactivate" ? deactivate : activate, confirming.account.id);
               setConfirming(null);
             }}
           >
-            {confirming?.kind === "archive" ? "Archive account" : "Use account"}
+            {confirming?.kind === "archive" ? "Archive account" : confirming?.kind === "primary" ? "Make primary" : confirming?.kind === "deactivate" ? "Remove account" : "Show account"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

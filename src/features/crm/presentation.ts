@@ -1,26 +1,30 @@
 import { CrmEmailState } from "@/db/schema/crm-email-state";
+import { corporateInquiryStatus } from "@/db/schema/crm";
 import { AccessErrorCode } from "@/lib/access-errors";
 import { commonErrorMessages, fallbackErrorMessage } from "./error-presentation";
 import { CrmErrorCode, IntakeErrorCode } from "./errors";
-import type { InquiryStatus } from "./lifecycle";
+import type { HistoricalInquiryStatus, InquiryStatus } from "./lifecycle";
 
-export const inquiryStatusLabels: Record<InquiryStatus, string> = {
-  NEW: "New", CONTACTED: "Contacted", PROPOSAL_SENT: "Proposal sent", WON: "Won", LOST: "Lost", SPAM: "Spam"
+export const inquiryStatusLabels: Record<HistoricalInquiryStatus, string> = {
+  INQUIRY: "Inquiry", TENTATIVE: "Tentative", DEFINITE: "Definite", LOST: "Lost", SPAM: "Spam",
+  NEW: "New", CONTACTED: "Contacted", PROPOSAL_SENT: "Proposal sent", WON: "Won"
 };
 /* Badge colors: amber still needs a first reply, blue is in progress, green is won, gray is closed. */
-export const inquiryStatusVariants: Record<InquiryStatus, "warning" | "info" | "success" | "neutral"> = {
-  NEW: "warning", CONTACTED: "info", PROPOSAL_SENT: "info", WON: "success", LOST: "neutral", SPAM: "neutral"
+export const inquiryStatusVariants: Record<HistoricalInquiryStatus, "warning" | "info" | "success" | "neutral"> = {
+  INQUIRY: "warning", TENTATIVE: "info", DEFINITE: "success", LOST: "neutral", SPAM: "neutral",
+  NEW: "warning", CONTACTED: "info", PROPOSAL_SENT: "info", WON: "success"
 };
-export const inquiryActionLabels: Partial<Record<InquiryStatus, string>> = {
-  CONTACTED: "Record first reply", PROPOSAL_SENT: "Record sent proposal", WON: "Mark won", LOST: "Mark lost", SPAM: "Mark spam"
+export const inquiryActionLabels: Partial<Record<HistoricalInquiryStatus, string>> = {
+  TENTATIVE: "Mark tentative", DEFINITE: "Mark definite", LOST: "Mark lost", SPAM: "Mark spam",
+  CONTACTED: "Record first reply", PROPOSAL_SENT: "Record sent proposal", WON: "Mark won"
 };
 export const inquiryStatusOptions = [
   { value: "all" as const, label: "All" }, { value: "non-spam" as const, label: "Non-spam" },
-  ...Object.entries(inquiryStatusLabels).map(([value, label]) => ({ value: value as InquiryStatus, label }))
+  ...corporateInquiryStatus.enumValues.map(status => ({ value: status, label: inquiryStatusLabels[status] }))
 ];
 
-export function isInquiryOverdue(inquiry: { status: InquiryStatus; slaDueAt: Date | string }, now = Date.now()) {
-  return inquiry.status === "NEW" && new Date(inquiry.slaDueAt).getTime() < now;
+export function isInquiryOverdue(inquiry: { status: InquiryStatus; slaDueAt: Date | string; contactedAt?: Date | string | null; hasContactRoute?: boolean }, now = Date.now()) {
+  return inquiry.status === "INQUIRY" && inquiry.contactedAt == null && inquiry.hasContactRoute !== false && new Date(inquiry.slaDueAt).getTime() < now;
 }
 
 export function canRetryEmail(job: { state: string; leaseExpiresAt: Date | string | null }, now = Date.now()) {
@@ -43,6 +47,8 @@ const messages: Record<string, string> = {
   [AccessErrorCode.AccessUnavailable]: "Unable to check inquiry access. Try again.",
   [CrmErrorCode.Unavailable]: "Unable to load or save this inquiry. Try again.",
   [IntakeErrorCode.InquiryNotFound]: "This inquiry could not be found.",
+  [IntakeErrorCode.InquiryContactNotFound]: "This contact could not be found on this inquiry. Refresh and try again.",
+  [IntakeErrorCode.InquiryContactChanged]: "Another staff member edited this contact. Your input has been kept. Close and reopen the editor to review the latest details.",
   [IntakeErrorCode.InquiryStatusChanged]: "Another staff member changed this inquiry. Review the latest status before trying again. Your input has been kept.",
   [IntakeErrorCode.InvalidInquiryTransition]: "This action is no longer available. Refresh and review the inquiry.",
   [IntakeErrorCode.EmailUnavailable]: "Email sending is disabled or the saved message contains placeholders. Contact your portal administrator.",

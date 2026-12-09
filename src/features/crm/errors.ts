@@ -23,6 +23,8 @@ export enum IntakeErrorCode {
   HeadersNotAllowed = "headers_not_allowed",
   IdempotencyKeyMismatch = "idempotency_key_mismatch",
   InquiryNotFound = "inquiry_not_found",
+  InquiryContactNotFound = "inquiry_contact_not_found",
+  InquiryContactChanged = "inquiry_contact_changed",
   InquiryStatusChanged = "inquiry_status_changed",
   IntakeUnavailable = "intake_unavailable",
   InvalidIdempotencyKey = "invalid_idempotency_key",

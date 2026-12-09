@@ -145,6 +145,12 @@ Server-to-server calls ignore CORS.
 It has its own CORS, error and cache rules.
 The OpenAPI document lists its body fields and error codes.
 
+Both the existing unversioned request and version 2 are accepted. Version 2
+supports optional contact details, `programs: string[]`, and required `duration`.
+See [the version 2 contract](crm/INQUIRY-V2.md) for bounds, examples and retry
+compatibility. A company inquiry without an email queues only the staff
+notification. Confirmation copy must not promise a customer acknowledgment then.
+
 - Send a new UUID v4 in the `Idempotency-Key` header for each submission.
 - Get a Cloudflare Turnstile token from the widget and send it as `turnstileToken`.
 - Always send the hidden honeypot field `website` as `""`.

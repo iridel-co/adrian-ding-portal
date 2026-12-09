@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => ({
-  headers: [] as Record<string, unknown>[], result: {} as Record<string, unknown>, query: vi.fn(), search: { status: "all", search: "", offset: 0, limit: 50 }, access: vi.fn(), navigate: vi.fn(), mutate: vi.fn(), invalidate: vi.fn(), mutationError: null as Error | null }));
-vi.mock("./functions", () => ({ $crmAccess: harness.access, $listInquiries: vi.fn(), $getInquiry: vi.fn(), $changeInquiry: vi.fn(), $retryInquiryEmail: vi.fn() }));
+  headers: [] as Record<string, unknown>[], result: {} as Record<string, unknown>, query: vi.fn(), search: { status: "all", search: "", offset: 0, limit: 50 }, access: vi.fn(), navigate: vi.fn(), mutate: vi.fn(), recordMilestone: vi.fn(), invalidate: vi.fn(), mutationError: null as Error | null }));
+vi.mock("./functions", () => ({ $editInquiryContact: vi.fn(), $addInquiryContact: vi.fn(), $crmAccess: harness.access, $listInquiries: vi.fn(), $getInquiry: vi.fn(), $changeInquiry: vi.fn(), $recordInquiryMilestone: harness.recordMilestone, $retryInquiryEmail: vi.fn() }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
   useQuery: (options: unknown) => { harness.query(options); return harness.result; },
@@ -36,7 +36,7 @@ import { inquiryActionLabels } from "./presentation";
 const inquiry = {
   id: "12345678-abcd-4000-8000-123456789abc", company: "Sample Company", fullName: "Maya", role: "HR manager", email: "maya@company.test", phone: "+639171234567",
   program: "Leadership", attendees: "20", targetDateFrom: "2027-01-12", targetDateTo: "2027-01-14", targetDateText: null,
-  venue: "Manila", context: "<script>untrusted</script>", alsoInterested: ["Coaching"], status: "NEW",
+  venue: "Manila", context: "<script>untrusted</script>", alsoInterested: ["Coaching"], status: "INQUIRY",
   slaDueAt: new Date("2026-10-01T00:00:00Z"), createdAt: new Date("2026-09-29T00:00:00Z"), contactedAt: null, proposalSentAt: null, closedAt: null,
   estimatedValueCentavos: null, lostReason: null, history: [], historyHasMore: false,
   emailJobs: [
@@ -47,7 +47,7 @@ const inquiry = {
 /* The app root provides tooltips, so the tests do too. */
 const withTooltips = (node: ReactNode) => createElement(TooltipProvider, { children: node });
 const render = (route: typeof ListRoute | typeof DetailRoute) => renderToStaticMarkup(withTooltips(createElement(route.options.component as ComponentType)));
-beforeEach(() => { harness.search = { status: "all", search: "", offset: 0, limit: 50 }; harness.query.mockClear(); harness.result = { isPending: false, isError: false, isFetching: false, error: null }; harness.access.mockReset(); harness.mutate.mockReset(); harness.mutationError = null; });
+beforeEach(() => { harness.search = { status: "all", search: "", offset: 0, limit: 50 }; harness.query.mockClear(); harness.result = { isPending: false, isError: false, isFetching: false, error: null }; harness.access.mockReset(); harness.mutate.mockReset(); harness.recordMilestone.mockReset().mockResolvedValue({ changed: true }); harness.mutationError = null; });
 
 describe("Staff inquiry screens", () => {
   it("sorts from column headers, toggles direction and resets pagination while keeping filters", () => {
@@ -66,7 +66,7 @@ describe("Staff inquiry screens", () => {
   });
 
   it("uses the chosen page size and offset for inquiry queries", () => {
-    harness.search = { status: "WON", search: "Company", offset: 20, limit: 10 };
+    harness.search = { status: "DEFINITE", search: "Company", offset: 20, limit: 10 };
     harness.result.data = { items: [inquiry], hasMore: true };
     render(ListRoute);
     expect(harness.query.mock.calls[0][0].queryKey[2]).toEqual(harness.search);
@@ -75,6 +75,24 @@ describe("Staff inquiry screens", () => {
     harness.result.data = { items: [inquiry], hasMore: false };
     const html = render(ListRoute);
     for (const text of ["Sample Company", "Maya", "Leadership", "First reply due", "Overdue", "Page 1"]) expect(html).toContain(text);
+  });
+  it("shows missing contact details safely, multiple programmes, duration and additional contacts", () => {
+    harness.result.data = { ...inquiry, fullName: null, email: null, phone: null, hasContactRoute: false,
+      programs: ["Leadership", "Coaching"], duration: "pocket", contacts: [{ id: "contact", name: "Jo <Staff>", email: null, phone: null, createdAt: new Date() }] };
+    const html = render(DetailRoute);
+    for (const text of ["No contact details supplied", "Missing contact information", "Coaching", "Pocket (2 hrs)", "Designation", "Add contact", "Jo &lt;Staff&gt;", "acknowledgment was not applicable"]) expect(html).toContain(text);
+    expect(html).not.toContain("First reply overdue");
+    expect(html).not.toContain("mailto:null");
+    expect(html).not.toContain("tel:null");
+    expect(html).toContain("Edit contact Jo &lt;Staff&gt;");
+  });
+  it("shows before/after details and actor for contact edits in history", () => {
+    harness.result.data = { ...inquiry, history: [{ id: "edit", createdAt: new Date(), changes: {
+      contactEdited: { from: { name: "Old Person", email: "old@company.test", phone: null }, to: { name: "New Person", email: null, phone: "+639171234567" } },
+      actor: { to: { name: "Editor", email: "editor@company.test" } }
+    } }] };
+    const html = render(DetailRoute);
+    for (const text of ["Company contact edited", "Old Person", "New Person", "old@company.test", "Not supplied", "Editor"]) expect(html).toContain(text);
   });
   it("shows loading/empty/error states and hides cached customer data on errors", () => {
     harness.result.isPending = true;
@@ -100,7 +118,7 @@ describe("Staff inquiry screens", () => {
     for (const status of Object.keys(inquiryTransitions) as (keyof typeof inquiryTransitions)[]) {
       harness.result.data = { ...inquiry, status };
       const html = render(DetailRoute);
-      for (const next of ["CONTACTED", "PROPOSAL_SENT", "WON", "LOST", "SPAM"] as const) {
+      for (const next of ["TENTATIVE", "DEFINITE", "LOST", "SPAM"] as const) {
         expect(html.includes(`>${inquiryActionLabels[next]}<`)).toBe(inquiryTransitions[status].includes(next));
       }
     }
@@ -131,20 +149,20 @@ function findElement(node: ReactNode, type: string): ReactElement<Record<string,
 }
 
 describe("Status confirmation forms", () => {
-  const draft: InquiryDraft = { selected: "PROPOSAL_SENT", expectedStatus: "CONTACTED", value: 1250000, reason: "", validation: "" };
+  const draft: InquiryDraft = { selected: "proposal_sent", expectedStatus: "TENTATIVE", value: 1250000, reason: "", validation: "" };
   const submit = (tree: ReactNode) => (findElement(tree, "form")!.props.onSubmit as (event: { preventDefault(): void }) => void)({ preventDefault() {} });
   it("sends the reviewed status and validated proposal value, and blocks an empty amount", () => {
     const setDraft = vi.fn();
-    submit(InquiryActions({ inquiry: { id: inquiry.id, status: "CONTACTED" }, draft, setDraft }));
-    expect(harness.mutate).toHaveBeenCalledWith({ id: inquiry.id, expectedStatus: "CONTACTED", status: "PROPOSAL_SENT", estimatedValueCentavos: 1250000 });
-    harness.mutate.mockClear();
-    submit(InquiryActions({ inquiry: { id: inquiry.id, status: "CONTACTED" }, draft: { ...draft, value: null }, setDraft }));
-    expect(harness.mutate).not.toHaveBeenCalled();
+    submit(InquiryActions({ inquiry: { id: inquiry.id, status: "TENTATIVE", proposalSentAt: null }, draft, setDraft }));
+    expect(harness.recordMilestone).toHaveBeenCalledWith({ data: { id: inquiry.id, expectedStatus: "TENTATIVE", milestone: "proposal_sent", estimatedValueCentavos: 1250000 } });
+    harness.recordMilestone.mockClear();
+    submit(InquiryActions({ inquiry: { id: inquiry.id, status: "TENTATIVE", proposalSentAt: null }, draft: { ...draft, value: null }, setDraft }));
+    expect(harness.recordMilestone).not.toHaveBeenCalled();
     expect(setDraft).toHaveBeenCalled();
   });
   it("blocks a stale confirmation, shows the latest status and retains the loss reason", () => {
     const setDraft = vi.fn();
-    const tree = InquiryActions({ inquiry: { id: inquiry.id, status: "CONTACTED" }, draft: { ...draft, selected: "LOST", expectedStatus: "NEW", reason: "Budget unavailable" }, setDraft });
+    const tree = InquiryActions({ inquiry: { id: inquiry.id, status: "TENTATIVE" }, draft: { ...draft, selected: "LOST", expectedStatus: "INQUIRY", reason: "Budget unavailable" }, setDraft });
     submit(tree);
     expect(harness.mutate).not.toHaveBeenCalled();
     expect(setDraft).not.toHaveBeenCalled();
@@ -152,12 +170,12 @@ describe("Status confirmation forms", () => {
     // Radix portals omit their content in server rendering; inspect the form itself.
     const form = renderToStaticMarkup(createElement(Dialog, { open: true }, findElement(tree, "form")!));
     expect(form).toContain("Budget unavailable");
-    expect(form).toContain("latest status is Contacted");
+    expect(form).toContain("latest status is Tentative");
     expect(html).toContain("Record sent proposal");
   });
   it("keeps entered values and displays a safe failure message", () => {
     harness.mutationError = new Error("crm_unavailable");
-    const tree = InquiryActions({ inquiry: { id: inquiry.id, status: "CONTACTED" }, draft, setDraft: vi.fn() });
+    const tree = InquiryActions({ inquiry: { id: inquiry.id, status: "TENTATIVE", proposalSentAt: null }, draft, setDraft: vi.fn() });
     const form = renderToStaticMarkup(createElement(Dialog, { open: true }, findElement(tree, "form")!));
     expect(form).toContain("12,500");
     expect(form).toContain("Unable to load or save this inquiry");

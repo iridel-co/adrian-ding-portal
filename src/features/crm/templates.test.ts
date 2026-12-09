@@ -11,6 +11,20 @@ const config = { EMAIL_FROM: "Team <team@example.invalid>", EMAIL_REPLY_TO: "sal
   CORPORATE_PORTAL_URL: "https://portal.test", CORPORATE_TEAM_PHONE: "[TEAM_PHONE]", CORPORATE_CREDIBILITY_LINE: "[APPROVED_CREDIBILITY_LINE]" };
 
 describe("Corporate E3 and N3 email content", async () => {
+  it("omits the acknowledgment without an email and includes revised training details for staff", async () => {
+    const result = await corporateMessages({ ...data, fullName: null, email: null, phone: null,
+      programs: ["Leadership", "Coaching"], duration: "pocket" }, "no-contact", config);
+    expect(result.acknowledgment).toBeNull();
+    for (const value of ["Leadership, Coaching", "Pocket (2 hrs)", "Name: Not supplied", "Designation: HR Manager"]) {
+      expect(result.notification.text).toContain(value);
+    }
+    expect(result.notification.html).not.toContain("null");
+  });
+  it("uses a generic greeting when email is supplied without a name", async () => {
+    const { acknowledgment } = await corporateMessages({ ...data, fullName: null }, "unnamed", config);
+    expect(acknowledgment?.text).toMatch(/^Hello,/);
+    expect(acknowledgment?.html).not.toContain("Hello null");
+  });
   it("blocks old placeholder snapshots but permits ordinary brackets in submitted text", async () => {
     expect(corporateMessageHasPlaceholders((await corporateMessages(data, "id", config)).notification)).toBe(true);
     const message = { from: "team@company.test", to: ["lead@company.test"], replyTo: "sales@company.test",
@@ -20,6 +34,7 @@ describe("Corporate E3 and N3 email content", async () => {
   });
   it("acknowledges the programme, attendees, date range and venue with the response promise and placeholders", async () => {
     const { acknowledgment } = await corporateMessages(data, "inquiry-id", config);
+    if (!acknowledgment) throw new Error("Expected acknowledgment for supplied email");
     for (const text of ["two business days", "Leadership", "16 to 30", "2027-01-12 to 2027-01-14",
       "Our office", "[TEAM_PHONE]", "[APPROVED_CREDIBILITY_LINE]"]) expect(acknowledgment.text).toContain(text);
     expect(acknowledgment.to).toEqual([data.email]);
@@ -38,6 +53,7 @@ describe("Corporate E3 and N3 email content", async () => {
   it("preserves a rough date description instead of inventing a date", async () => {
     const { acknowledgment } = await corporateMessages({ ...data, targetDateFrom: null, targetDateTo: null,
       targetDateText: "Not fixed yet; next quarter" }, "id", config);
+    if (!acknowledgment) throw new Error("Expected acknowledgment for supplied email");
     expect(acknowledgment.text).toContain("Not fixed yet; next quarter");
     expect(acknowledgment.text).not.toContain("2027-01-12");
   });
@@ -57,6 +73,7 @@ it("sends N4 only to both staff with an escaped inquiry summary and Manila deadl
 
 it("uses the website theme for customers and the portal theme for internal mail", async () => {
   const { acknowledgment, notification } = await corporateMessages(data, "theme-inquiry", config);
+  if (!acknowledgment) throw new Error("Expected acknowledgment for supplied email");
   expect(acknowledgment.html).toContain("#980f09");
   expect(acknowledgment.html).toContain("We received your inquiry.");
   expect(acknowledgment.html).not.toContain("PORTAL / CRM");

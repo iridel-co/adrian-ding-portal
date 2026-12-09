@@ -14,12 +14,12 @@ import { inquiryErrorMessage } from "@/features/crm/presentation";
 import { inquiryQueryKey } from "@/features/crm/queries";
 
 type Row = { id: string; company: string; status: InquiryStatus };
-type BulkStatus = "CONTACTED" | "WON" | "LOST" | "SPAM";
+type BulkStatus = "TENTATIVE" | "DEFINITE" | "LOST" | "SPAM";
 
 /* A sent proposal needs its own value, so that one stays on the inquiry page. */
 const BULK_ACTIONS: Record<BulkStatus, { short: string; title: (count: string) => string; note: string; done: (count: string) => string }> = {
-  CONTACTED: { short: "First reply", title: n => `Record a first reply for ${n}?`, note: "Confirm a person has replied to each of them. The automatic acknowledgement doesn't count.", done: n => `Recorded a first reply for ${n}.` },
-  WON: { short: "Won", title: n => `Mark ${n} as won?`, note: "Confirm each customer accepted the proposal.", done: n => `Marked ${n} as won.` },
+  TENTATIVE: { short: "Tentative", title: n => `Move ${n} to tentative?`, note: "Confirm each inquiry is now under negotiation.", done: n => `Moved ${n} to tentative.` },
+  DEFINITE: { short: "Definite", title: n => `Mark ${n} as definite?`, note: "Confirm that each contract has been signed.", done: n => `Marked ${n} as definite.` },
   LOST: { short: "Lost", title: n => `Mark ${n} as lost?`, note: "The reason below is saved on each of them.", done: n => `Marked ${n} as lost.` },
   SPAM: { short: "Spam", title: n => `Mark ${n} as spam?`, note: "They stay available under the Spam filter.", done: n => `Marked ${n} as spam.` }
 };

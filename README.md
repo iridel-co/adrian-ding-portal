@@ -23,6 +23,13 @@ port 55432 is available before starting the database.
 Migrations are applied by `pnpm db:migrate`, not automatically by Compose.
 Corporate intake, email sending and scheduler execution are disabled by default.
 
+The inquiry-stage migration uses the approved mapping for the existing local
+and hosted test data. Run `pnpm db:migrate` in each environment. It applies
+`NEW → INQUIRY`, `CONTACTED → INQUIRY`, `PROPOSAL_SENT → TENTATIVE`, and
+`WON → DEFINITE` while retaining existing timestamps, values, and history.
+The target database is selected by `DATABASE_URL`; migrating the local database
+does not update the hosted one. This migration does not delete or reseed records.
+
 ### Google OAuth
 
 1. Create an OAuth client (type "Web application") at https://console.cloud.google.com/apis/credentials
@@ -100,6 +107,11 @@ automatically. This preview does not need the database or email credentials and
 does not send emails. The QR image is a preview placeholder.
 
 ## Corporate inquiries
+
+The [version 2 contract](docs/crm/INQUIRY-V2.md) adds optional corporate contact
+details, multiple programmes and duration while accepting the existing form.
+Staff can add company contacts inside an inquiry; additions are audited and
+do not redirect saved emails. Apply migrations before deploying this code.
 
 ### Admin-managed contact details
 
@@ -252,3 +264,14 @@ messages or stacks. Public error responses remain unchanged. The generic
 `intake_unavailable` response alone still cannot identify the failing setting.
 Local logs appear in the server terminal. Previously deployed requests will not
 gain these diagnostics retroactively; reproduce after the new Portal deployment.
+
+### Multiple payment accounts
+
+Apply migrations before opening Payment accounts or accepting new workshop
+registrations. Admins can show one primary and up to two alternative accounts in
+new payment emails. Staff can read the accounts. The existing active account
+becomes primary during migration; if none is active, choose one explicitly.
+`REGISTRATION_PAYMENT_ACCOUNT_ID` no longer supplies a fallback. All selected
+accounts must have complete details and a valid QR. Emails save the ordered
+accounts and matching QR attachments together; old jobs and retries keep their
+original contents. See [payment selection and rollout](docs/crm/PAYMENT-ACCOUNTS.md).

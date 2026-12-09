@@ -31,14 +31,19 @@ import { acceptRegistration as saveRegistrationIntake } from "./registration-ser
 import { registrationSchema } from "./schemas";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
+import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
+import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { sendEmailJob, type EmailTransport } from "./email";
-import { changeInquiry, inquiryDetail, listInquiries, retryInquiryEmail } from "./staff";
+import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 import { changeRegistration as saveRegistrationChange, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 import { authorizePortalUser, type PortalActor } from "@/lib/access";
 import { getCrmContactSettings, readCrmContactOverrides, saveCrmContactSettings } from "./contact-settings";
+import { activatePaymentAccount, archivePaymentAccount, createPaymentAccount, deactivatePaymentAccount,
+  listPaymentAccounts, makePrimaryPaymentAccount, restorePaymentAccount, setPaymentSelection, updatePaymentAccount } from "./payment-accounts";
+import { paymentAccountListInput } from "./payment-accounts-schemas";
 import { getCorporateMailConfig, getRegistrationMailConfig } from "./config";
 
 // Explicit opt-in only. Never use DATABASE_URL or the application's DB client.
@@ -59,6 +64,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   let db: ReturnType<typeof drizzle<typeof relations>>;
   let baselineFolder: string | undefined;
   let corporateFolder: string | undefined;
+  let paymentFolder: string | undefined;
   const createdDatabases: string[] = [];
   const actor: PortalActor = { id: `staff-${suffix}`, name: "Synthetic Staff", email: "staff@company.test", role: "staff" };
   const config = { EMAIL_FROM: "Test <test@example.invalid>", EMAIL_REPLY_TO: "sales@example.invalid",
@@ -89,11 +95,12 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
 
   beforeAll(async () => {
     baselineFolder = await mkdtemp(path.join(tmpdir(), "corporate-migrations-"));
+    paymentFolder = await mkdtemp(path.join(tmpdir(), "payment-migrations-"));
     corporateFolder = await mkdtemp(path.join(tmpdir(), "workshop-migrations-"));
     const migrations = path.resolve("drizzle");
     const migrationNames = (await readdir(migrations)).sort();
     for (const name of migrationNames) {
-      for (const [folder, cutoff] of [[baselineFolder, "20261013135747"], [corporateFolder, "20261016132854"]]) {
+      for (const [folder, cutoff] of [[baselineFolder, "20261013135747"], [corporateFolder, "20261016132854"], [paymentFolder, "20261209103654"]]) {
         if (name >= cutoff!) continue;
         const destination = path.join(folder!, name);
         await mkdir(destination);
@@ -130,7 +137,31 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         await raw`insert into crm_submission_key (key, payload_hash, corporate_inquiry_id)
           values (${sentinelKey}, ${"a".repeat(64)}, ${savedInquiry!.id})`;
       }
-      await migrate(database, { migrationsFolder: migrations });
+      const migratedAccountId = randomUUID();
+      if (index === 1) {
+        await migrate(database, { migrationsFolder: paymentFolder });
+        await raw`insert into payment_account (id, method, provider_name, account_name, account_number, is_active)
+          values (${migratedAccountId}, 'bank', 'Preserved bank', 'Preserved team', '1234567890', true)`;
+      }
+      if (index === 2) {
+        await raw`insert into corporate_inquiry
+          (full_name, email, phone, idempotency_key, payload_hash, company, role, program, attendees,
+            target_date, venue, sla_due_at, status, contacted_at, proposal_sent_at, estimated_value_centavos, closed_at)
+          select 'Fixture', 'fixture@example.invalid', '09171234567', gen_random_uuid(), repeat('b', 64),
+            stage, 'HR', 'Leadership', '10', 'Next year', 'Office', now() + interval '2 days',
+            stage::corporate_inquiry_status, now(),
+            case when stage <> 'CONTACTED' then now() end,
+            case when stage <> 'CONTACTED' then 12345 end,
+            case when stage = 'WON' then now() end
+          from unnest(array['CONTACTED', 'PROPOSAL_SENT', 'WON']) as stage`;
+        const fixturesBefore = await raw`select * from corporate_inquiry order by id`;
+        await migrate(database, { migrationsFolder: migrations });
+        const mapped = await raw`select * from corporate_inquiry order by id`;
+        const mapping: Record<string, string> = { NEW: 'INQUIRY', CONTACTED: 'INQUIRY', PROPOSAL_SENT: 'TENTATIVE', WON: 'DEFINITE' };
+        expect(mapped).toEqual(fixturesBefore.map(row => ({ ...row, status: mapping[row.status], programs: null, duration: null })));
+      } else {
+        await migrate(database, { migrationsFolder: migrations });
+      }
       await migrate(database, { migrationsFolder: migrations });
       const [ledger] = await raw`select count(*)::int as count from drizzle.__drizzle_migrations`;
       expect(ledger.count).toBe(migrationNames.length);
@@ -143,8 +174,10 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         and table_name = 'registration' and column_name = 'payment_status'`).toHaveLength(0);
       if (index === 1) {
         expect((await raw`select title from workshop where slug = 'corporate-migration-sentinel'`)[0].title).toBe("Preserved workshop");
+        expect((await raw`select is_active, is_primary from payment_account where id = ${migratedAccountId}`)[0])
+          .toEqual({ is_active: true, is_primary: true });
       } else if (index === 2) {
-        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual(savedInquiry);
+        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY", programs: null, duration: null });
         expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
         expect((await raw`select * from crm_submission_key where key = ${sentinelKey}`)[0])
           .toMatchObject({ corporate_inquiry_id: savedInquiry!.id, registration_id: null, payload_hash: "a".repeat(64) });
@@ -152,8 +185,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     }
     await sql`insert into media (id, key, file_name, content_type, size_bytes)
       values (${qrMediaId}, 'media/synthetic-payment-qr.png', 'qr.png', 'image/png', 8)`;
-    await sql`insert into payment_account (id, method, provider_name, account_name, account_number, qr_media_id)
-      values (${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}, 'bank', 'Synthetic Bank', 'Synthetic Team', '1234567890', ${qrMediaId})`;
+    await sql`insert into payment_account (id, method, provider_name, account_name, account_number, qr_media_id, is_active, is_primary)
+      values (${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}, 'bank', 'Synthetic Bank', 'Synthetic Team', '1234567890', ${qrMediaId}, true, true)`;
     await sql`insert into "user" (id, name, email, email_verified) values (${actor.id}, ${actor.name}, ${actor.email}, true)`;
     await sql`insert into account (id, account_id, provider_id, user_id, updated_at) values (${`google-${suffix}`}, ${`google-${suffix}`}, 'google', ${actor.id}, now())`;
   }, 30000);
@@ -166,6 +199,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       await admin.end();
       if (baselineFolder) await rm(baselineFolder, { recursive: true });
       if (corporateFolder) await rm(corporateFolder, { recursive: true });
+      if (paymentFolder) await rm(paymentFolder, { recursive: true });
     }
   });
 
@@ -196,8 +230,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       const saved = await savedInquiry({ ...input(), company: `${marker} ${name}`, program: name });
       await sql`update corporate_inquiry set created_at = now() - ${index}::int * interval '1 day',
         sla_due_at = now() + ${index + 1}::int * interval '1 day' where id = ${saved.id}`;
-      if (index === 1) await changeInquiry(db, saved.id, actor, transition("NEW", "CONTACTED"));
-      if (index === 2) await changeInquiry(db, saved.id, actor, transition("NEW", "SPAM"));
+      if (index === 1) await changeInquiry(db, saved.id, actor, transition("INQUIRY", "TENTATIVE"));
+      if (index === 2) await changeInquiry(db, saved.id, actor, transition("INQUIRY", "SPAM"));
     }
     await assertPages(extra => listInquiries(db, inquiryListSchema.parse({ search: marker, status: "non-spam", ...extra })),
       ["company", "program", "status", "createdAt", "slaDueAt"], (row, key) =>
@@ -252,13 +286,13 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       .rejects.toSatisfy(error => code(error) === "23514");
   });
 
-  it("saves NEW, its deadline, receipt and email snapshots atomically", async () => {
+  it("saves an inquiry, its deadline, receipt and email snapshots atomically", async () => {
     const answers = input();
     const key = randomUUID();
     const ids = await acceptCorporateInquiry(db, answers, key, config, now);
     expect(ids).toHaveLength(2);
     const [row] = await sql`select * from corporate_inquiry where idempotency_key = ${key}`;
-    expect(row.status).toBe("NEW");
+    expect(row.status).toBe("INQUIRY");
     expect(row.sla_due_at.toISOString()).toBe(new Date("2026-10-20T10:00:00+08:00").toISOString());
     expect(row).not.toHaveProperty("consent_at");
     expect(row.created_at.toISOString()).toBe(now.toISOString());
@@ -298,18 +332,16 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     }
   });
 
-  it("enforces required proposal and loss fields in the database", async () => {
+  it("enforces the new terminal and loss fields in the database", async () => {
     const key = randomUUID();
     await acceptCorporateInquiry(db, input(), key, config, now);
     const [row] = await sql`select id from corporate_inquiry where idempotency_key = ${key}`;
     await expect(sql`update corporate_inquiry set status = 'LOST', closed_at = now() where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
     await expect(sql`update corporate_inquiry set target_date_to = '2027-01-11' where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
-    await sql`update corporate_inquiry set status = 'CONTACTED', contacted_at = now() where id = ${row.id}`;
-    await expect(sql`update corporate_inquiry set status = 'PROPOSAL_SENT', proposal_sent_at = now() where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
+    await sql`update corporate_inquiry set status = 'TENTATIVE' where id = ${row.id}`;
     await expect(sql`update corporate_inquiry set estimated_value_centavos = -1 where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
-    await sql`update corporate_inquiry set status = 'PROPOSAL_SENT', proposal_sent_at = now(), estimated_value_centavos = 0 where id = ${row.id}`;
-    await sql`update corporate_inquiry set status = 'WON', closed_at = now() where id = ${row.id}`;
-    expect((await sql`select status from corporate_inquiry where id = ${row.id}`)[0].status).toBe("WON");
+    await sql`update corporate_inquiry set status = 'DEFINITE', closed_at = now() where id = ${row.id}`;
+    expect((await sql`select status from corporate_inquiry where id = ${row.id}`)[0].status).toBe("DEFINITE");
   });
 
   it("claims delivery once and retries the original saved message and identity after failure", async () => {
@@ -362,19 +394,87 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   };
   const transition = (expectedStatus: string, status: string, extra = {}) => inquiryTransitionSchema.parse({ expectedStatus, status, ...extra });
 
+  it("stores v2 contactless inquiries, preserves retry keys and adds independently audited contacts without mail", async () => {
+    const { fullName: _name, email: _email, phone: _phone, program: _program, targetDateText: _targetDateText, ...training } = input();
+    const answers = corporateInquiryV2Schema.parse({ ...training, schemaVersion: 2, programs: ["Leadership", "Coaching"], duration: "pocket" });
+    const key = randomUUID();
+    const jobs = await acceptCorporateInquiry(db, answers, key, config);
+    expect(jobs).toHaveLength(1);
+    const [before] = await sql`select * from corporate_inquiry where idempotency_key = ${key}`;
+    expect(before).toMatchObject({ full_name: null, email: null, phone: null, programs: ["Leadership", "Coaching"], duration: "pocket" });
+    expect(await acceptCorporateInquiry(db, answers, key, config)).toEqual([]);
+    await expect(acceptCorporateInquiry(db, { ...answers, duration: "full_day" }, key, config)).rejects.toMatchObject({ code: "idempotency_key_mismatch" });
+    await sql`update corporate_inquiry set created_at = now() - interval '7 days', sla_due_at = now() - interval '5 days' where id = ${before.id}`;
+    await queueOverdueInquiries(db, schedulerConfig);
+    expect(await sql`select id from crm_email_job where corporate_inquiry_id = ${before.id} and kind = 'corporate_overdue'`).toHaveLength(0);
+    const [snapshot] = await sql`select payload from crm_email_job where id = ${jobs[0]}`;
+    const contact = await addInquiryContact(db, before.id, actor, inquiryContactSchema.parse({ name: "New Person", email: " NEW@COMPANY.TEST " }));
+    const detail = await inquiryDetail(db, before.id, inquiryPageSchema.parse({}));
+    expect(detail.contacts.map(row => row.id)).toEqual([contact.id]);
+    expect(detail.history[0].changes.contactAdded?.to).toMatchObject({ name: "New Person", email: "new@company.test" });
+    expect(detail.history[0].changes.actor?.to?.id).toBe(actor.id);
+    expect(detail.hasContactRoute).toBe(true);
+    expect(detail.email).toBeNull();
+    expect(await sql`select payload from crm_email_job where id = ${jobs[0]}`).toEqual([snapshot]);
+    expect(await sql`select id from crm_email_job where corporate_inquiry_id = ${before.id}`).toHaveLength(1);
+    const other = await savedInquiry();
+    expect((await inquiryDetail(db, other.id, inquiryPageSchema.parse({}))).contacts).toHaveLength(0);
+    await expect(addInquiryContact(db, randomUUID(), actor, inquiryContactSchema.parse({ name: "Missing" }))).rejects.toMatchObject({ code: "inquiry_not_found" });
+  });
+
+  it("rolls back contact additions when their audit entry fails", async () => {
+    const { id } = await savedInquiry();
+    await sql`alter table activity_log add constraint contact_test_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
+    try {
+      await expect(addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Rollback Person" }))).rejects.toSatisfy(error => code(error) === "23514");
+      expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).contacts).toHaveLength(0);
+    } finally { await sql`alter table activity_log drop constraint contact_test_reject_audit`; }
+  });
+
+  it("audits contact edits, prevents cross-inquiry and stale updates, and preserves submission/mail snapshots", async () => {
+    const { id, jobs } = await savedInquiry();
+    const other = await savedInquiry();
+    const contact = await addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Original Person", email: "original@company.test" }));
+    const [submission] = await sql`select * from corporate_inquiry where id = ${id}`;
+    const mail = await sql`select * from crm_email_job where corporate_inquiry_id = ${id} order by id`;
+    const expected = { name: contact.name, email: contact.email, phone: contact.phone };
+    const edit = { inquiryId: id, contactId: contact.id, name: "Updated Person", email: null, phone: "+639171234567", expected };
+    await expect(editInquiryContact(db, actor, { ...edit, inquiryId: other.id })).rejects.toMatchObject({ code: "inquiry_contact_not_found" });
+    const after = await editInquiryContact(db, actor, edit);
+    expect(after).toMatchObject({ name: "Updated Person", email: null, phone: "+639171234567", createdAt: contact.createdAt, createdBy: contact.createdBy });
+    await expect(editInquiryContact(db, actor, { ...edit, name: "Stale Writer" })).rejects.toMatchObject({ status: 409, code: "inquiry_contact_changed" });
+    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({}));
+    expect(detail.history[0].changes.contactEdited).toMatchObject({ from: expected, to: { name: "Updated Person", email: null, phone: "+639171234567" } });
+    expect(detail.history[0].changes.actor?.to?.id).toBe(actor.id);
+    const unchanged = { name: after.name, email: after.email, phone: after.phone };
+    await editInquiryContact(db, actor, { ...edit, expected: unchanged });
+    expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).history).toHaveLength(2);
+    expect((await sql`select * from corporate_inquiry where id = ${id}`)[0]).toEqual(submission);
+    expect(await sql`select * from crm_email_job where corporate_inquiry_id = ${id} order by id`).toEqual(mail);
+    expect(jobs).toHaveLength(2);
+  });
+
+  it("rolls back contact edits when saving history fails", async () => {
+    const { id } = await savedInquiry();
+    const contact = await addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Original Person" }));
+    await sql`alter table activity_log add constraint contact_edit_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
+    try {
+      await expect(editInquiryContact(db, actor, { inquiryId: id, contactId: contact.id, name: "Changed Person", email: null, phone: null,
+        expected: { name: contact.name, email: contact.email, phone: contact.phone } })).rejects.toSatisfy(error => code(error) === "23514");
+      expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).contacts).toEqual([contact]);
+    } finally { await sql`alter table activity_log drop constraint contact_edit_reject_audit`; }
+  });
+
   it("applies status/search filters before pagination and includes closed inquiries in Non-spam", async () => {
     const marker = `Filter_${suffix}%`;
     const ids: string[] = [];
-    for (const status of ["NEW", "CONTACTED", "LOST", "WON", "SPAM"] as const) {
+    for (const status of ["INQUIRY", "TENTATIVE", "LOST", "DEFINITE", "SPAM"] as const) {
       const { id } = await savedInquiry({ ...input(), company: marker });
       ids.push(id);
-      if (status === "CONTACTED" || status === "WON") await changeInquiry(db, id, actor, transition("NEW", "CONTACTED"));
-      if (status === "WON") {
-        await changeInquiry(db, id, actor, transition("CONTACTED", "PROPOSAL_SENT", { estimatedValueCentavos: 12345 }));
-        await changeInquiry(db, id, actor, transition("PROPOSAL_SENT", "WON"));
-      }
-      if (status === "LOST") await changeInquiry(db, id, actor, transition("NEW", "LOST", { lostReason: "Not a fit" }));
-      if (status === "SPAM") await changeInquiry(db, id, actor, transition("NEW", "SPAM"));
+      if (status === "TENTATIVE" || status === "DEFINITE") await changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"));
+      if (status === "DEFINITE") await changeInquiry(db, id, actor, transition("TENTATIVE", "DEFINITE"));
+      if (status === "LOST") await changeInquiry(db, id, actor, transition("INQUIRY", "LOST", { lostReason: "Not a fit" }));
+      if (status === "SPAM") await changeInquiry(db, id, actor, transition("INQUIRY", "SPAM"));
     }
     await savedInquiry({ ...input(), company: marker.replace("_", "X").replace("%", "anything") });
     const all = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "all" }));
@@ -383,7 +483,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const second = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "non-spam", limit: 2, offset: 2 }));
     expect(first.hasMore).toBe(true);
     expect(second.hasMore).toBe(false);
-    expect([...first.items, ...second.items].map(row => row.status).sort()).toEqual(["CONTACTED", "LOST", "NEW", "WON"]);
+    expect([...first.items, ...second.items].map(row => row.status).sort()).toEqual(["DEFINITE", "INQUIRY", "LOST", "TENTATIVE"]);
     expect(new Set([...first.items, ...second.items].map(row => row.id)).size).toBe(4);
     const spam = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "SPAM" }));
     expect(spam.items).toHaveLength(1);
@@ -393,15 +493,15 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   it("serializes conflicting changes and saves one audit entry with the actor and actual timestamps", async () => {
     const { id } = await savedInquiry();
     const outcomes = await Promise.allSettled([
-      changeInquiry(db, id, actor, transition("NEW", "CONTACTED")),
-      changeInquiry(db, id, actor, transition("NEW", "SPAM"))
+      changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE")),
+      changeInquiry(db, id, actor, transition("INQUIRY", "SPAM"))
     ]);
     expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
     const failure = outcomes.find(result => result.status === "rejected") as PromiseRejectedResult;
     expect(failure.reason).toMatchObject({ status: 409, code: "inquiry_status_changed" });
     const history = await sql`select * from activity_log where entity_type = 'corporate_inquiry' and entity_id = ${id}`;
     expect(history).toHaveLength(1);
-    expect(history[0].changes.status.from).toBe("NEW");
+    expect(history[0].changes.status.from).toBe("INQUIRY");
     expect(history[0].changes.actor.to).toEqual({ id: actor.id, name: actor.name, email: actor.email });
   });
 
@@ -409,33 +509,36 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const { id } = await savedInquiry();
     await sql`alter table activity_log add constraint corporate_test_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
     try {
-      await expect(changeInquiry(db, id, actor, transition("NEW", "CONTACTED"))).rejects.toSatisfy(error => code(error) === "23514");
+      await expect(changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"))).rejects.toSatisfy(error => code(error) === "23514");
       const [row] = await sql`select status, contacted_at from corporate_inquiry where id = ${id}`;
-      expect(row.status).toBe("NEW");
+      expect(row.status).toBe("INQUIRY");
       expect(row.contacted_at).toBeNull();
     } finally { await sql`alter table activity_log drop constraint corporate_test_reject_audit`; }
   });
 
   it("returns submitted dates, lifecycle and safe history/mail metadata without keys or message payloads", async () => {
     const { id } = await savedInquiry();
-    await changeInquiry(db, id, actor, transition("NEW", "CONTACTED"));
-    await changeInquiry(db, id, actor, transition("CONTACTED", "PROPOSAL_SENT", { estimatedValueCentavos: 0 }));
-    await changeInquiry(db, id, actor, transition("PROPOSAL_SENT", "LOST", { lostReason: "Timing did not work" }));
-    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 2 }));
-    expect(detail).toMatchObject({ status: "LOST", estimatedValueCentavos: 0, lostReason: "Timing did not work",
+    await changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"));
+    await changeInquiry(db, id, actor, transition("TENTATIVE", "LOST", { lostReason: "Timing did not work" }));
+    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 1 }));
+    expect(detail).toMatchObject({ status: "LOST", estimatedValueCentavos: null, lostReason: "Timing did not work",
       targetDateFrom: "2027-01-12", targetDateTo: "2027-01-14" });
-    expect(detail.contactedAt).toBeInstanceOf(Date);
-    expect(detail.proposalSentAt).toBeInstanceOf(Date);
+    expect(detail.contactedAt).toBeNull();
+    expect(detail.proposalSentAt).toBeNull();
     expect(detail.closedAt).toBeInstanceOf(Date);
-    expect(detail.history).toHaveLength(2);
+    expect(detail.history).toHaveLength(1);
     expect(detail.historyHasMore).toBe(true);
+    const next = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 1, offset: 1 }));
+    expect(next.history).toHaveLength(1);
+    expect(next.history[0].id).not.toBe(detail.history[0].id);
+    expect(next.historyHasMore).toBe(false);
     expect(detail).not.toHaveProperty("idempotencyKey");
     expect(detail).not.toHaveProperty("payloadHash");
     for (const job of detail.emailJobs) {
       expect(job).not.toHaveProperty("payload");
       expect(job).not.toHaveProperty("providerId");
     }
-    await expect(changeInquiry(db, id, actor, transition("LOST", "CONTACTED"))).rejects.toMatchObject({ code: "invalid_inquiry_transition" });
+    await expect(changeInquiry(db, id, actor, transition("LOST", "TENTATIVE"))).rejects.toMatchObject({ code: "invalid_inquiry_transition" });
   });
 
   it("requires a currently verified Google account and an environment assignment", async () => {
@@ -487,11 +590,11 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     CORPORATE_EMAIL_FROM: deliveryConfig.EMAIL_FROM, CORPORATE_REPLY_TO: deliveryConfig.EMAIL_REPLY_TO,
     CORPORATE_PORTAL_URL: "https://portal.test" };
 
-  it("queues one N4 across overlapping scans, only for overdue NEW inquiries", async () => {
+  it("queues one N4 across overlapping scans, only for overdue inquiries", async () => {
     const overdue = await overdueInquiry();
     const upcoming = await savedInquiry(deliveryInput(), deliveryConfig);
     const closed = await overdueInquiry();
-    await changeInquiry(db, closed.id, actor, transition("NEW", "LOST", { lostReason: "Not a fit" }));
+    await changeInquiry(db, closed.id, actor, transition("INQUIRY", "LOST", { lostReason: "Not a fit" }));
     await Promise.all([queueOverdueInquiries(db, schedulerConfig), queueOverdueInquiries(db, schedulerConfig)]);
     await queueOverdueInquiries(db, schedulerConfig);
     const jobs = await sql`select * from crm_email_job where kind = 'corporate_overdue'
@@ -502,11 +605,19 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(jobs[0].payload.text).toContain(overdue.id);
   });
 
-  it.each(["CONTACTED", "LOST", "SPAM"])("suppresses unclaimed reminders after %s", async status => {
+  it("does not queue a reminder after a first reply while the inquiry remains open", async () => {
+    const inquiry = await overdueInquiry();
+    await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
+    await queueOverdueInquiries(db, schedulerConfig);
+    const jobs = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
+    expect(jobs).toHaveLength(0);
+  });
+
+  it.each(["TENTATIVE", "LOST", "SPAM"])("suppresses unclaimed reminders after %s", async status => {
     const inquiry = await overdueInquiry();
     await queueOverdueInquiries(db, schedulerConfig);
     const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
-    await changeInquiry(db, inquiry.id, actor, transition("NEW", status, status === "LOST" ? { lostReason: "Not a fit" } : {}));
+    await changeInquiry(db, inquiry.id, actor, transition("INQUIRY", status, status === "LOST" ? { lostReason: "Not a fit" } : {}));
     const capture = vi.fn<EmailTransport>(async () => ({ id: "captured" }));
     await sendEmailJob(db, job.id, "unused", capture);
     expect(capture).not.toHaveBeenCalled();
@@ -520,7 +631,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
       await sql`update crm_email_job set state = 'sending', attempt_count = 1, first_attempt_at = now() - interval '1 hour',
         last_attempt_at = now() - interval '1 hour', lease_expires_at = now() - interval '1 minute' where id = ${job.id}`;
-      if (changed === "contacted") await changeInquiry(db, inquiry.id, actor, transition("NEW", "CONTACTED"));
+      if (changed === "contacted") await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
       else await sql`update corporate_inquiry set sla_due_at = now() + interval '1 day' where id = ${inquiry.id}`;
       const capture = vi.fn<EmailTransport>(async () => ({ id: "captured" }));
       await sendEmailJob(db, job.id, "unused", capture);
@@ -534,7 +645,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     await queueOverdueInquiries(db, schedulerConfig);
     const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
     await sendEmailJob(db, job.id, "unused", async () => {
-      await changeInquiry(db, inquiry.id, actor, transition("NEW", "CONTACTED"));
+      await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
       return { id: "captured-in-flight" };
     });
     expect((await sql`select state, provider_id from crm_email_job where id = ${job.id}`)[0])
@@ -845,9 +956,15 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   it("rejects missing payment/primer configuration and QR failures without saving a seat", async () => {
     const fixture = await intakeFixture();
     const key = randomUUID();
-    await expect(saveRegistrationIntake(db, fixture.answers, key,
-      { ...registrationConfig, REGISTRATION_PAYMENT_ACCOUNT_ID: randomUUID() }, now))
-      .rejects.toMatchObject({ code: "intake_unavailable" });
+    // An environment fallback never overrides the database selection, including
+    // an empty installation. Selecting a primary is an explicit admin action.
+    await sql`update payment_account set is_primary = false, is_active = false`;
+    try {
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now))
+        .rejects.toMatchObject({ code: "intake_unavailable" });
+    } finally {
+      await sql`update payment_account set is_active = true, is_primary = true where id = ${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}`;
+    }
     await sql`update workshop set primer_video_url = null where id = ${fixture.courseId}`;
     await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
     await sql`update workshop set primer_video_url = 'https://video.company.test/primer' where id = ${fixture.courseId}`;
@@ -1648,6 +1765,150 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       await sql`drop trigger reject_contact_audit on activity_log`;
       await sql`drop function reject_contact_audit()`;
     }
+  });
+
+  const adminActor = () => ({ ...actor, role: "admin" as const });
+  const resetPayments = () => setPaymentSelection(db, adminActor(), {
+    accountIds: [registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID], primaryId: registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID
+  });
+  async function extraAccount(label: string) {
+    return createPaymentAccount(db, adminActor(), { method: "bank", providerName: label, accountName: "Synthetic team", accountNumber: "9876543210", qrMediaId });
+  }
+
+  it("serializes concurrent activations, caps the selection, retains a primary and rejects Staff writes", async () => {
+    const extras = await Promise.all(["A", "B", "C"].map(extraAccount));
+    const primaryId = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      const results = await Promise.allSettled(extras.map(account => activatePaymentAccount(db, adminActor(), { id: account.id })));
+      expect(results.filter(result => result.status === "fulfilled")).toHaveLength(2);
+      const active = await sql`select * from payment_account where is_active = true`;
+      expect(active).toHaveLength(3);
+      expect(active.filter(account => account.is_primary).map(account => account.id)).toEqual([primaryId]);
+      await expect(deactivatePaymentAccount(db, adminActor(), { id: primaryId })).rejects.toThrow(/replacement primary/);
+      await expect(archivePaymentAccount(db, adminActor(), { id: primaryId })).rejects.toThrow(/replacement primary/);
+      await expect(setPaymentSelection(db, actor, { accountIds: [primaryId], primaryId })).rejects.toThrow(/Only portal admins/);
+      const page = await listPaymentAccounts(db, paymentAccountListInput.parse({ limit: 1, offset: 1 }));
+      expect(page.items[0].selectedForNewRegistrations).toBe(page.items[0].isActive);
+      const next = active.find(account => !account.is_primary)!;
+      await makePrimaryPaymentAccount(db, adminActor(), { id: next.id });
+      await deactivatePaymentAccount(db, adminActor(), { id: primaryId });
+      await archivePaymentAccount(db, adminActor(), { id: primaryId });
+      await restorePaymentAccount(db, adminActor(), { id: primaryId });
+      expect((await sql`select is_active, is_primary, archived_at from payment_account where id = ${primaryId}`)[0])
+        .toEqual({ is_active: false, is_primary: false, archived_at: null });
+    } finally { await resetPayments(); }
+  });
+
+  it("serializes primary changes with removal and rejects inconsistent primary rows in the database", async () => {
+    const alternative = await extraAccount("Concurrent primary alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      await activatePaymentAccount(db, adminActor(), { id: alternative.id });
+      await Promise.allSettled([
+        makePrimaryPaymentAccount(db, adminActor(), { id: alternative.id }),
+        deactivatePaymentAccount(db, adminActor(), { id: alternative.id }),
+        archivePaymentAccount(db, adminActor(), { id: alternative.id })
+      ]);
+      const active = await sql`select * from payment_account where is_active = true`;
+      expect(active.length).toBeGreaterThan(0);
+      expect(active.length).toBeLessThanOrEqual(3);
+      expect(active.filter(account => account.is_primary)).toHaveLength(1);
+      expect(active.every(account => account.archived_at === null)).toBe(true);
+      await expect(sql`update payment_account set is_primary = true, is_active = false where id = ${original}`).rejects.toThrow();
+    } finally {
+      await sql`update payment_account set archived_at = null where id = ${alternative.id}`;
+      await resetPayments();
+    }
+  });
+
+  it("keeps a selected account active when edited and rolls selection changes back if audit fails", async () => {
+    const extra = await extraAccount("Audit alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      await updatePaymentAccount(db, adminActor(), { id: original, method: "bank", providerName: "Edited selected bank",
+        accountName: "Synthetic Team", accountNumber: "1234567890", qrMediaId });
+      expect((await sql`select is_active, is_primary from payment_account where id = ${original}`)[0])
+        .toEqual({ is_active: true, is_primary: true });
+      await sql`create function reject_payment_audit() returns trigger language plpgsql as $$
+        begin if NEW.entity_type = 'payment_account' then raise exception 'synthetic audit failure'; end if; return NEW; end $$`;
+      await sql`create trigger reject_payment_audit before insert on activity_log for each row execute function reject_payment_audit()`;
+      try {
+        await expect(setPaymentSelection(db, adminActor(), { accountIds: [extra.id], primaryId: extra.id })).rejects.toThrow();
+        expect((await sql`select id from payment_account where is_active = true`).map(row => row.id)).toEqual([original]);
+      } finally {
+        await sql`drop trigger reject_payment_audit on activity_log`;
+        await sql`drop function reject_payment_audit()`;
+      }
+    } finally {
+      await sql`update payment_account set provider_name = 'Synthetic Bank' where id = ${original}`;
+      await resetPayments();
+    }
+  });
+
+  it("saves three destinations in primary order and delivers the original email after account edits", async () => {
+    const a = await extraAccount("Alternative A"), b = await extraAccount("Alternative B");
+    const primaryId = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    try {
+      for (const account of [a, b]) {
+        const id = randomUUID();
+        await sql`insert into media (id, key, file_name, content_type, size_bytes)
+          values (${id}, ${`media/${account.id}.png`}, 'alternative-qr.png', 'image/png', 8)`;
+        await sql`update payment_account set qr_media_id = ${id} where id = ${account.id}`;
+      }
+      vi.mocked(readPaymentQr).mockImplementation(async source => ({ filename: "payment-qr.png", content: source.key, contentType: source.contentType }));
+      await setPaymentSelection(db, adminActor(), { accountIds: [a.id, b.id, primaryId], primaryId });
+      const result = await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now);
+      const [job] = await sql`select * from crm_email_job where id = ${result.jobs[0]}`;
+      expect(job.payload.attachments.map((attachment: { filename: string }) => attachment.filename))
+        .toEqual(["payment-qr-1.png", "payment-qr-2.png", "payment-qr-3.png"]);
+      expect(job.payload.attachments.map((attachment: { content: string }) => attachment.content))
+        .toEqual(["media/synthetic-payment-qr.png", `media/${a.id}.png`, `media/${b.id}.png`]);
+      expect(job.payload.text.indexOf("Synthetic Bank")).toBeLessThan(job.payload.text.indexOf("Alternative A"));
+      expect(job.payload.text.indexOf("Alternative A")).toBeLessThan(job.payload.text.indexOf("Alternative B"));
+      await updatePaymentAccount(db, adminActor(), { id: a.id, method: "bank", providerName: "Later account name",
+        accountName: "Later team", accountNumber: "0000000000", qrMediaId });
+      await resetPayments();
+      expect((await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).jobs).toEqual([]);
+      const capture = vi.fn<EmailTransport>(async () => ({ id: `payment-snapshot-${randomUUID()}` }));
+      await sendEmailJob(db, result.jobs[0], "unused", capture);
+      expect(capture.mock.calls[0][0]).toEqual(job.payload);
+    } finally {
+      vi.mocked(readPaymentQr).mockImplementation(async () => ({ filename: "payment-qr.png", content: "synthetic-base64", contentType: "image/png" }));
+      await resetPayments();
+    }
+  });
+
+  it("rejects an invalid alternative QR rather than silently dropping the destination", async () => {
+    const extra = await extraAccount("Invalid QR alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    try {
+      await setPaymentSelection(db, adminActor(), { accountIds: [original, extra.id], primaryId: original });
+      await sql`update payment_account set qr_media_id = null where id = ${extra.id}`;
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
+      expect(await sql`select id from registration where idempotency_key = ${key}`).toHaveLength(0);
+    } finally {
+      await sql`update payment_account set qr_media_id = ${qrMediaId} where id = ${extra.id}`;
+      await resetPayments();
+    }
+  });
+
+  it("rechecks account selection after downloads and rolls back instead of attaching mismatched QR data", async () => {
+    const extra = await extraAccount("New selection during download");
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    vi.mocked(readPaymentQr).mockImplementationOnce(async () => {
+      await setPaymentSelection(db, adminActor(), { accountIds: [extra.id], primaryId: extra.id });
+      return { filename: "payment-qr.png", content: "previous-bytes", contentType: "image/png" };
+    });
+    try {
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
+      expect(await sql`select id from registration where idempotency_key = ${key}`).toHaveLength(0);
+      expect(await sql`select key from crm_submission_key where key = ${key}`).toHaveLength(0);
+    } finally { await resetPayments(); }
   });
 
 });

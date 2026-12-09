@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 /*
   The top of a detail page: a breadcrumb, the name, a short line under it and
-  the key facts on the left, with quick actions on the right.
+  quick actions beside the title when space allows, and full-width facts below.
 */
 export function DetailHeader({ crumb, title, subtitle, facts, actions }: {
   crumb: ReactNode;
@@ -16,15 +16,17 @@ export function DetailHeader({ crumb, title, subtitle, facts, actions }: {
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-6 border-b pb-6 lg:flex-row lg:items-start lg:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {crumb}
-        <h1 className="font-display text-4xl break-words">{title}</h1>
-        {subtitle && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground [&_svg]:size-4">{subtitle}</div>}
-        {/* Facts fill a two-column grid, row by row, so each row lines up. */}
-        {facts && <dl className="mt-3 grid max-w-4xl text-sm sm:grid-cols-2 sm:gap-x-12">{facts}</dl>}
+    <header className="flex min-w-0 flex-col gap-6 border-b pb-6">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-6">
+        <div className="flex min-w-0 basis-80 flex-1 flex-col gap-2">
+          {crumb}
+          <h1 className="font-display text-4xl break-words">{title}</h1>
+          {subtitle && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground [&_svg]:size-4">{subtitle}</div>}
+        </div>
+        {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Facts use the full header width, independently of the action count. */}
+      {facts && <dl className="grid min-w-0 max-w-4xl grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-x-8 text-sm">{facts}</dl>}
     </header>
   );
 }
@@ -42,9 +44,9 @@ export function Crumb({ children }: { children: ReactNode }) {
 /* One key fact in the header: a quiet icon and label, then the value. Labels share a width so values line up. */
 export function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-start gap-4 py-1.5">
-      <dt className="flex w-36 shrink-0 items-center gap-2 text-muted-foreground"><Icon className="size-4 shrink-0" />{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium break-words">{children}</dd>
+    <div className="flex min-w-0 flex-col items-start gap-1 py-1.5 sm:flex-row sm:gap-4">
+      <dt className="flex w-32 shrink-0 items-center gap-2 text-muted-foreground"><Icon className="size-4 shrink-0" />{label}</dt>
+      <dd className="flex min-w-0 max-w-full flex-wrap items-center gap-2 font-medium break-words">{children}</dd>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { z } from "zod";
-import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
-import { CrmEmailKind, crmEmailJob, crmSubmissionKey, media, paymentAccount, registration, workshop, workshopSession } from "@/db/schema";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { CrmEmailKind, crmEmailJob, crmSubmissionKey, registration, workshop, workshopSession } from "@/db/schema";
 import { publicMediaUrl, readPaymentQr } from "@/features/media/r2";
 import type { DbOrTx, Tx } from "@/features/shared/db-types";
 import { hasSessionStarted } from "@/features/shared/time";
@@ -9,6 +9,8 @@ import { IntakeError, IntakeErrorCode } from "./errors";
 import { allocateRegistrationReference } from "./registration-reference";
 import { registrationMessageHasPlaceholders, registrationPaymentMessage, type RegistrationMailConfig } from "./registration-template";
 import type { RegistrationInput } from "./schemas";
+
+import { readPaymentSelection } from "./payment-selection";
 
 const secureUrl = z.url().refine(value => {
   const url = new URL(value);
@@ -24,20 +26,19 @@ export async function acceptRegistration(db: DbOrTx, data: RegistrationInput, ke
     Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  const prepared = await db.transaction(tx => checkRegistration(tx, data, key, hash, config, now));
+  const prepared = await db.transaction(tx => checkRegistration(tx, data, key, hash, now));
   if (prepared.result) return prepared.result;
 
   // Download outside database locks, then recheck before reserving the seat.
-  const source = prepared.destination.qr;
-  const attachment = await readPaymentQr(source);
+  const attachments = await Promise.all(prepared.destinations.map(destination => readPaymentQr(destination.qr)));
 
   return db.transaction(async tx => {
-    const checked = await checkRegistration(tx, data, key, hash, config, now);
+    const checked = await checkRegistration(tx, data, key, hash, now);
     if (checked.result) return checked.result;
-    const { course, courseCode, session, destination, qrUrl, acceptedAt } = checked;
-    if (source.id !== destination.qr.id || source.key !== destination.qr.key
-      || source.sizeBytes !== destination.qr.sizeBytes || source.contentType !== destination.qr.contentType
-      || source.updatedAt.getTime() !== destination.qr.updatedAt.getTime()) {
+    const { course, courseCode, session, destinations, acceptedAt } = checked;
+    // Snapshot every account and QR, including order and primary status. Changes
+    // during downloads require a retry with freshly downloaded images.
+    if (JSON.stringify(prepared.destinations) !== JSON.stringify(destinations)) {
       throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
     }
     const reference = await allocateRegistrationReference(tx, courseCode);
@@ -46,7 +47,9 @@ export async function acceptRegistration(db: DbOrTx, data: RegistrationInput, ke
       priceCentavos: session.priceCentavos, consentAt: acceptedAt, createdAt: acceptedAt }).returning({ id: registration.id });
     await tx.insert(crmSubmissionKey).values({ key, payloadHash: hash, registrationId: saved.id });
     const payload = await registrationPaymentMessage(config, { ...data, reference, priceCentavos: session.priceCentavos },
-      course, session, destination.account, qrUrl, attachment);
+      course, session, destinations.map((destination, index) => ({
+        account: destination.account, qrUrl: destination.qrUrl, attachment: attachments[index]
+      })));
     if (config.REGISTRATION_EMAIL_ENABLED && registrationMessageHasPlaceholders(payload)) {
       throw new IntakeError(503, IntakeErrorCode.EmailUnavailable);
     }
@@ -56,8 +59,7 @@ export async function acceptRegistration(db: DbOrTx, data: RegistrationInput, ke
   });
 }
 
-async function checkRegistration(tx: Tx, data: RegistrationInput, key: string, hash: string,
-  config: RegistrationMailConfig, now?: Date) {
+async function checkRegistration(tx: Tx, data: RegistrationInput, key: string, hash: string, now?: Date) {
   await tx.execute(sql`set local lock_timeout = '5s'`);
   await tx.execute(sql`set local statement_timeout = '10s'`);
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`crm:key:${key}`}, 0))`);
@@ -92,34 +94,12 @@ async function checkRegistration(tx: Tx, data: RegistrationInput, key: string, h
   }
   const [seats] = await tx.select({ total: count() }).from(registration).where(active);
   if (seats.total >= session.capacity) throw new IntakeError(409, IntakeErrorCode.SoldOut);
-  const accountSelection = config.REGISTRATION_PAYMENT_ACCOUNT_ID
-    ? or(eq(paymentAccount.isActive, true), eq(paymentAccount.id, config.REGISTRATION_PAYMENT_ACCOUNT_ID))
-    : eq(paymentAccount.isActive, true);
-  const [destination] = await tx.select({ account: paymentAccount, qr: media }).from(paymentAccount)
-    .innerJoin(media, eq(media.id, paymentAccount.qrMediaId))
-    .where(and(
-      isNull(paymentAccount.archivedAt),
-      isNull(media.archivedAt),
-      accountSelection
-    ))
-    .orderBy(desc(paymentAccount.isActive))
-    .limit(1)
-    .for("share");
-  if (!destination) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
-
-  const { account, qr } = destination;
-  const hasPaymentDetails = Boolean(
-    account.providerName.trim() && account.accountName.trim() && account.accountNumber.trim()
-  );
-  const hasSupportedQr = Boolean(qr.key)
-    && ["image/png", "image/jpeg", "image/webp"].includes(qr.contentType)
-    && qr.sizeBytes > 0 && qr.sizeBytes <= 1024 * 1024;
-  const hasSecurePrimer = secureUrl.safeParse(course.primerVideoUrl).success;
-
-  if (!hasPaymentDetails || !hasSupportedQr || !hasSecurePrimer) {
-    throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
-  }
-  const qrUrl = publicMediaUrl(destination.qr.key);
-  if (!secureUrl.safeParse(qrUrl).success) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
-  return { course, courseCode: course.courseCode, session, destination, qrUrl, acceptedAt };
+  const destinations = await readPaymentSelection(tx);
+  if (!secureUrl.safeParse(course.primerVideoUrl).success) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
+  const prepared = destinations.map(destination => {
+    const qrUrl = publicMediaUrl(destination.qr.key);
+    if (!secureUrl.safeParse(qrUrl).success) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
+    return { ...destination, qrUrl };
+  });
+  return { course, courseCode: course.courseCode, session, destinations: prepared, acceptedAt };
 }

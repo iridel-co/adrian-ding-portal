@@ -1,7 +1,7 @@
 import { render } from "react-email";
 import { EmailButton, EmailDetails, EmailLayout, EmailParagraph } from "./email-layout";
 import type { CrmEmailPayload } from "@/db/schema";
-import type { CorporateInquiryInput } from "./schemas";
+import { inquiryDurationLabels, type CorporateMailData } from "./schemas";
 
 export type CorporateMailConfig = {
   EMAIL_FROM: string;
@@ -17,18 +17,18 @@ export function corporateMessageHasPlaceholders(message: CrmEmailPayload) {
     || ["[TEAM_PHONE]", "[APPROVED_CREDIBILITY_LINE]"].some(value => `${message.text ?? ""} ${message.html}`.includes(value));
 }
 
-export async function corporateMessages(data: CorporateInquiryInput, id: string, config: CorporateMailConfig) {
+export async function corporateMessages(data: CorporateMailData, id: string, config: CorporateMailConfig) {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  const summary = `Programme: ${data.program}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}`;
-  const acknowledgment = `Hello ${data.fullName},\n\nThank you for your corporate training inquiry for ${data.company}. Our team will respond within two business days, Monday to Friday.\n\n${summary}\n\n${config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}\n\nFor questions, reply to this email or call ${config.CORPORATE_TEAM_PHONE ?? "[TEAM_PHONE]"}.\nReference: ${id}`;
-  const notification = `New corporate training inquiry\nReference: ${id}\nName: ${data.fullName}\nEmail: ${data.email}\nPhone: ${data.phone}\nCompany: ${data.company}\nRole: ${data.role}\n${summary}\nContext: ${data.context ?? "None provided"}\nAlso interested in: ${data.alsoInterested.join(", ") || "None"}\n\nView inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
+  const summary = `Programme: ${data.programs?.join(", ") ?? data.program}\nDuration: ${data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}`;
+  const acknowledgment = `Hello${data.fullName ? ` ${data.fullName}` : ""},\n\nThank you for your corporate training inquiry for ${data.company}. Our team will respond within two business days, Monday to Friday.\n\n${summary}\n\n${config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}\n\nFor questions, reply to this email or call ${config.CORPORATE_TEAM_PHONE ?? "[TEAM_PHONE]"}.\nReference: ${id}`;
+  const notification = `New corporate training inquiry\nReference: ${id}\nName: ${data.fullName ?? "Not supplied"}\nEmail: ${data.email ?? "Not supplied"}\nPhone: ${data.phone ?? "Not supplied"}\nCompany: ${data.company}\nDesignation: ${data.role}\n${summary}\nContext: ${data.context ?? "None provided"}\nAlso interested in: ${data.alsoInterested.join(", ") || "None"}\n\nView inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
   const [customerHtml, staffHtml] = await Promise.all([
     render(<CorporateAcknowledgmentEmail data={data} id={id} config={config} />),
     render(<CorporateNotificationEmail data={data} id={id} config={config} />)
   ]);
   return {
-    acknowledgment: corporateMessage(config, [data.email], "We received your training inquiry", acknowledgment, customerHtml),
+    acknowledgment: data.email ? corporateMessage(config, [data.email], "We received your training inquiry", acknowledgment, customerHtml) : null,
     notification: corporateMessage(config, config.CORPORATE_INQUIRY_RECIPIENTS, "New corporate training inquiry", notification, staffHtml)
   };
 }
@@ -37,12 +37,12 @@ function corporateMessage(config: CorporateMailConfig, to: string[], subject: st
   return { from: config.EMAIL_FROM, to, replyTo: config.EMAIL_REPLY_TO, subject, text, html };
 }
 
-export async function corporateOverdueMessage(inquiry: { id: string; fullName: string; company: string; program: string; slaDueAt: Date }, config: CorporateMailConfig) {
+export async function corporateOverdueMessage(inquiry: { id: string; fullName: string | null; company: string; program: string; slaDueAt: Date }, config: CorporateMailConfig) {
   const deadline = inquiry.slaDueAt.toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" });
   const text =
     `The first reply to this corporate training inquiry is overdue.
 Reference: ${inquiry.id}
-Name: ${inquiry.fullName}
+Name: ${inquiry.fullName ?? "Not supplied"}
 Company: ${inquiry.company}
 Programme: ${inquiry.program}
 Reply due: ${deadline}
@@ -53,18 +53,18 @@ View inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://
   return corporateMessage(config, config.CORPORATE_INQUIRY_RECIPIENTS, "Corporate inquiry reply overdue", text, html);
 }
 
-function corporateDetails(data: CorporateInquiryInput): [string, string][] {
+function corporateDetails(data: CorporateMailData): [string, string][] {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  return [["Programme", data.program], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
+  return [["Programme", data.programs?.join(", ") ?? data.program], ["Duration", data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
 }
 
 export function CorporateAcknowledgmentEmail({ data, id, config }: {
-  data: CorporateInquiryInput; id: string; config: CorporateMailConfig;
+  data: CorporateMailData; id: string; config: CorporateMailConfig;
 }) {
   const details = corporateDetails(data);
   return <EmailLayout preview="We received your training inquiry" label="CORPORATE TRAINING" title="We received your inquiry.">
-      <EmailParagraph>Hello {data.fullName},</EmailParagraph>
+      <EmailParagraph>Hello{data.fullName ? ` ${data.fullName}` : ""},</EmailParagraph>
       <EmailParagraph>Thank you for your corporate training inquiry for {data.company}. Our team will respond within two business days, Monday to Friday.</EmailParagraph>
       <EmailDetails rows={details} />
       <EmailParagraph>{config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}</EmailParagraph>
@@ -74,14 +74,14 @@ export function CorporateAcknowledgmentEmail({ data, id, config }: {
 }
 
 export function CorporateNotificationEmail({ data, id, config }: {
-  data: CorporateInquiryInput; id: string; config: CorporateMailConfig;
+  data: CorporateMailData; id: string; config: CorporateMailConfig;
 }) {
   const details = corporateDetails(data);
   const portalUrl = `${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
   return <EmailLayout internal preview={`New inquiry from ${data.company}`} label="CORPORATE INQUIRIES / NEW" title="New training inquiry.">
       <EmailParagraph>{data.company} has submitted a corporate training inquiry.</EmailParagraph>
-      <EmailDetails rows={[["Reference", id], ["Name", data.fullName], ["Email", data.email], ["Phone", data.phone],
-        ["Company", data.company], ["Role", data.role], ...details]} />
+      <EmailDetails rows={[["Reference", id], ["Name", data.fullName ?? "Not supplied"], ["Email", data.email ?? "Not supplied"], ["Phone", data.phone ?? "Not supplied"],
+        ["Company", data.company], ["Designation", data.role], ...details]} />
       <EmailParagraph><strong>Context</strong>{"\n"}{data.context ?? "None provided"}</EmailParagraph>
       <EmailParagraph><strong>Also interested in</strong>{"\n"}{data.alsoInterested.join(", ") || "None"}</EmailParagraph>
       <EmailButton internal href={portalUrl}>View inquiry in the portal</EmailButton>
@@ -94,7 +94,7 @@ export function CorporateOverdueEmail({ inquiry, config }: {
   const deadline = inquiry.slaDueAt.toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" });
   return <EmailLayout internal preview={`Reply overdue: ${inquiry.company}`} label="CORPORATE INQUIRIES / OVERDUE" title="A first reply is overdue.">
     <EmailParagraph>The first reply to this corporate training inquiry is overdue.</EmailParagraph>
-    <EmailDetails rows={[["Reference", inquiry.id], ["Name", inquiry.fullName], ["Company", inquiry.company],
+    <EmailDetails rows={[["Reference", inquiry.id], ["Name", inquiry.fullName ?? "Not supplied"], ["Company", inquiry.company],
       ["Programme", inquiry.program], ["Reply due", deadline]]} />
     <EmailParagraph>Reply to the lead, then record the first reply in the portal.</EmailParagraph>
     <EmailButton internal href={`${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${inquiry.id}`}>Review overdue inquiry</EmailButton>

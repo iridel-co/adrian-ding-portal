@@ -74,6 +74,13 @@ describe("Corporate public intake", () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
+  it("accepts the version 2 body without contacts and passes normalized answers to storage", async () => {
+    const { fullName: _name, email: _email, phone: _phone, program: _program, ...training } = answers;
+    const response = await handleCorporateInquiry(request({ ...training, schemaVersion: 2, programs: ["Leadership", "Coaching"], duration: "pocket" }));
+    expect(response.status).toBe(202);
+    expect(acceptCorporateInquiry).toHaveBeenCalledWith("database", expect.objectContaining({ schemaVersion: 2, fullName: null, email: null, phone: null, programs: ["Leadership", "Coaching"], duration: "pocket" }), key, expect.anything());
+  });
+
   it("verifies a refreshed retry but creates and sends no new email jobs", async () => {
     vi.mocked(acceptCorporateInquiry).mockResolvedValue([]);
     expect((await handleCorporateInquiry(request({ ...answers, turnstileToken: "refreshed-token" }))).status).toBe(202);
