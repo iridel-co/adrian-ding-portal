@@ -24,14 +24,32 @@ export function registrationMessageHasPlaceholders(payload: CrmEmailPayload) {
     [payload.from, ...payload.to, payload.replyTo ?? "", payload.text ?? "", payload.html].join(" "));
 }
 
+export type PaymentDestination = {
+  account: { providerName: string; accountName: string; accountNumber: string };
+  qrUrl: string;
+  attachment: NonNullable<CrmEmailPayload["attachments"]>[number];
+};
+
+export const PAYMENT_PROOF_INSTRUCTION = "Reply to this email thread with your registration reference and a photo or screenshot of your payment proof.";
+const destinationLabel = (index: number) => index === 0 ? "Primary payment account" : `Alternative payment account ${index}`;
+
 export async function registrationPaymentMessage(
   config: RegistrationMailConfig,
   registrant: { fullName: string; email: string; reference: string; priceCentavos: number },
   course: { title: string; primerVideoUrl: string | null; primerBlurb: string },
   session: { date: string; endDate: string; startTime: string; endTime: string; venueName: string; city: string },
-  account: { providerName: string; accountName: string; accountNumber: string },
-  qrUrl: string, attachment: NonNullable<CrmEmailPayload["attachments"]>[number]
+  destinations: PaymentDestination[]
 ): Promise<CrmEmailPayload> {
+  if (destinations.length < 1 || destinations.length > 3) throw new Error("Payment emails require 1–3 destinations.");
+  const attachments = destinations.map((destination, index) => ({ ...destination.attachment,
+    filename: `payment-qr-${index + 1}.${destination.attachment.contentType === "image/jpeg" ? "jpg" : (destination.attachment.contentType ?? "image/png").split("/")[1]}` }));
+  const instructions = destinations.map(({ account, qrUrl }, index) => `${destinationLabel(index)}
+Pay to ${account.providerName}
+Account name: ${account.accountName}
+Account number: ${account.accountNumber}
+Payment reference: ${registrant.reference}
+Payment QR: ${qrUrl}
+Attached QR: ${attachments[index].filename}`).join("\n\n");
   const text = `Hello ${registrant.fullName},
 
 Your workshop registration is saved and your seat is reserved. Payment is still pending. Please follow the payment instructions below.
@@ -45,21 +63,17 @@ Time: ${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/M
 Venue: ${session.venueName}, ${session.city}
 Amount to pay: ${formatPesos(registrant.priceCentavos)}
 
-Pay to ${account.providerName}
-Account name: ${account.accountName}
-Account number: ${account.accountNumber}
-Payment reference: ${registrant.reference}
-Payment QR: ${qrUrl}
-The payment QR is also attached.
+Choose one of these payment accounts:
+${instructions}
 
-Reply to this email with your registration reference and a photo or screenshot of your payment proof.
+${PAYMENT_PROOF_INSTRUCTION}
 Our staff will check the payment and send an acknowledgment once it is marked Paid.
 
 Workshop primer: ${course.primerVideoUrl}
 ${course.primerBlurb}`;
   return { from: config.EMAIL_FROM, to: [registrant.email], replyTo: config.EMAIL_REPLY_TO,
     subject: `[${registrant.reference}] Payment information for ${course.title.replace(/[\r\n]/g, " ")}`,
-    text, html: await render(<RegistrationPaymentEmail registrant={registrant} course={course} session={session} account={account} qrUrl={qrUrl} />), attachments: [attachment] };
+    text, html: await render(<RegistrationPaymentEmail registrant={registrant} course={course} session={session} destinations={destinations} />), attachments };
 }
 
 export async function registrationAcknowledgmentMessage(
@@ -84,8 +98,8 @@ For questions, reply to this email and include your registration reference.`;
     text, html: await render(<RegistrationAcknowledgmentEmail registrant={registrant} course={course} session={session} />) };
 }
 
-export function RegistrationPaymentEmail({ registrant, course, session, account, qrUrl }: {
-  registrant: Parameters<typeof registrationPaymentMessage>[1]; course: Parameters<typeof registrationPaymentMessage>[2]; session: Parameters<typeof registrationPaymentMessage>[3]; account: Parameters<typeof registrationPaymentMessage>[4]; qrUrl: Parameters<typeof registrationPaymentMessage>[5];
+export function RegistrationPaymentEmail({ registrant, course, session, destinations }: {
+  registrant: Parameters<typeof registrationPaymentMessage>[1]; course: Parameters<typeof registrationPaymentMessage>[2]; session: Parameters<typeof registrationPaymentMessage>[3]; destinations: Pick<PaymentDestination, "account" | "qrUrl">[];
 }) {
   return <EmailLayout preview={`Payment information for ${course.title}`} label="WORKSHOP REGISTRATION" title="Your seat is reserved. Payment is pending.">
       <EmailParagraph>Hello {registrant.fullName},</EmailParagraph>
@@ -95,10 +109,15 @@ export function RegistrationPaymentEmail({ registrant, course, session, account,
         ["Dates", formatSessionDates(session.date, session.endDate)], ["Time", `${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`],
         ["Venue", `${session.venueName}, ${session.city}`]]} />
       <EmailAmount label="Amount to pay" amount={formatPesos(registrant.priceCentavos)} />
-      <EmailDetails rows={[["Pay to", account.providerName], ["Account name", account.accountName],
-        ["Account number", account.accountNumber], ["Payment reference", registrant.reference]]} />
-      <Img src={qrUrl} alt="Payment QR code" width="512" style={{ display: "block", margin: "0 auto 18px", width: "100%", maxWidth: "360px", height: "auto" }} />
-      <EmailParagraph>The payment QR is also attached. Reply to this email with your registration reference and a photo or screenshot of your payment proof.</EmailParagraph>
+      <EmailParagraph>Choose one of these payment accounts:</EmailParagraph>
+      {destinations.map(({ account, qrUrl }, index) => <div key={index}>
+        <EmailParagraph><strong>{destinationLabel(index)}</strong></EmailParagraph>
+        <EmailDetails rows={[["Pay to", account.providerName], ["Account name", account.accountName],
+          ["Account number", account.accountNumber], ["Payment reference", registrant.reference]]} />
+        <Img src={qrUrl} alt={`${destinationLabel(index)} — ${account.providerName} QR code`} width="512" style={{ display: "block", margin: "0 auto 18px", width: "100%", maxWidth: "360px", height: "auto" }} />
+      </div>)}
+      <EmailParagraph>The payment QR images are also attached.</EmailParagraph>
+      <EmailParagraph><strong>{PAYMENT_PROOF_INSTRUCTION}</strong></EmailParagraph>
       <EmailParagraph>Our staff will check the payment and send an acknowledgment once it is marked Paid.</EmailParagraph>
       <EmailButton href={course.primerVideoUrl!}>Watch the workshop primer</EmailButton>
       <EmailParagraph>{course.primerBlurb}</EmailParagraph>

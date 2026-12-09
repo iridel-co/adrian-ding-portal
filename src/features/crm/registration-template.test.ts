@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
-import { registrationAcknowledgmentMessage, registrationPaymentMessage, registrationMessageHasPlaceholders } from "./registration-template";
+import { registrationAcknowledgmentMessage, registrationPaymentMessage, registrationMessageHasPlaceholders, PAYMENT_PROOF_INSTRUCTION } from "./registration-template";
 const config = { EMAIL_FROM: "Team <team@company.test>", EMAIL_REPLY_TO: "registrations@company.test",
   REGISTRATION_PAYMENT_ACCOUNT_ID: "synthetic", REGISTRATION_EMAIL_ENABLED: false, RESEND_API_KEY: "" };
 const make = (date = "2027-01-12", endDate = "2027-01-13") => registrationPaymentMessage(config,
   { fullName: '<script>alert("x")</script>', email: "registrant@company.test", reference: "AD-PSW-0042", priceCentavos: 650050 },
   { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" },
   { date, endDate, startTime: "09:00:00", endTime: "17:00:00", venueName: "Training Room", city: "Cebu" },
-  { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, "https://media.company.test/qr.png",
-  { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" });
+  [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png",
+  attachment: { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" } }]);
 it("includes the saved amount, reference, schedule, destination, QR and primer with proof-by-reply", async () => {
   const payload = await make();
   expect(payload.subject).toBe("[AD-PSW-0042] Payment information for Sales & Leadership");
@@ -78,5 +78,29 @@ it("renders the website theme with actionable payment details and the unchanged 
   expect(message.html).toContain('href="https://video.company.test/primer"');
   expect(message.html).toContain("Reply to this email");
   expect(message.html).not.toContain("PORTAL / CRM");
-  expect(message.attachments).toEqual([{ filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" }]);
+  expect(message.attachments).toEqual([{ filename: "payment-qr-1.png", content: "saved-base64", contentType: "image/png" }]);
+});
+
+it.each([1, 2, 3])("snapshots %i destinations with matching, uniquely named QR attachments and bold proof instructions", async count => {
+  const destinations = Array.from({ length: count }, (_, index) => ({
+    account: { providerName: `Bank ${index + 1}`, accountName: `Team ${index + 1}`, accountNumber: `000${index + 1}` },
+    qrUrl: `https://media.company.test/qr-${index + 1}.png`,
+    attachment: { filename: "payment-qr.png", content: `qr-bytes-${index + 1}`, contentType: "image/png" }
+  }));
+  const payload = await registrationPaymentMessage(config,
+    { fullName: "Test", email: "customer@company.test", reference: "AD-TEST-0001", priceCentavos: 10000 },
+    { title: "Test workshop", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Read first" },
+    { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00", endTime: "17:00", venueName: "Office", city: "Cebu" }, destinations);
+  expect(payload.attachments).toEqual(destinations.map((destination, index) => ({ ...destination.attachment, filename: `payment-qr-${index + 1}.png` })));
+  expect(payload.html).toContain(`<strong>${PAYMENT_PROOF_INSTRUCTION}</strong>`);
+  expect(payload.text).toContain(PAYMENT_PROOF_INSTRUCTION);
+  expect(payload.html.indexOf("Bank 1")).toBeLessThan(count > 1 ? payload.html.indexOf("Bank 2") : Infinity);
+  for (const [index, destination] of destinations.entries()) {
+    for (const content of [payload.html, payload.text]) {
+      expect(content).toContain(destination.account.providerName);
+      expect(content).toContain(destination.account.accountNumber);
+      expect(content).toContain(destination.qrUrl);
+      expect(content).toContain(index === 0 ? "Primary payment account" : `Alternative payment account ${index}`);
+    }
+  }
 });

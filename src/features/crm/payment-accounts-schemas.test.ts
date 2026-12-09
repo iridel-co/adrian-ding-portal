@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createPaymentAccountInput, paymentAccountListInput } from "./payment-accounts-schemas";
+import { createPaymentAccountInput, paymentAccountListInput, paymentSelectionInput } from "./payment-accounts-schemas";
 
 describe("payment account inputs", () => {
   it("accepts a complete account and defaults the archive filter", () => {
@@ -22,4 +22,12 @@ describe("payment account inputs", () => {
       accountNumber: "123"
     })).toThrow();
   });
+});
+
+it("requires a unique nonempty selection of at most three accounts containing the primary", () => {
+  const ids = ["123e4567-e89b-42d3-a456-426614174000", "123e4567-e89b-42d3-a456-426614174001", "123e4567-e89b-42d3-a456-426614174002", "123e4567-e89b-42d3-a456-426614174003"];
+  expect(paymentSelectionInput.parse({ accountIds: ids.slice(0, 3), primaryId: ids[1] })).toMatchObject({ primaryId: ids[1] });
+  for (const accountIds of [[], ids, [ids[0], ids[0]], [ids[1]]]) {
+    expect(paymentSelectionInput.safeParse({ accountIds, primaryId: ids[0] }).success).toBe(false);
+  }
 });

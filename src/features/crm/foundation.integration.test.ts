@@ -41,6 +41,9 @@ import { changeRegistration as saveRegistrationChange, listRegistrations, listRe
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 import { authorizePortalUser, type PortalActor } from "@/lib/access";
 import { getCrmContactSettings, readCrmContactOverrides, saveCrmContactSettings } from "./contact-settings";
+import { activatePaymentAccount, archivePaymentAccount, createPaymentAccount, deactivatePaymentAccount,
+  listPaymentAccounts, makePrimaryPaymentAccount, restorePaymentAccount, setPaymentSelection, updatePaymentAccount } from "./payment-accounts";
+import { paymentAccountListInput } from "./payment-accounts-schemas";
 import { getCorporateMailConfig, getRegistrationMailConfig } from "./config";
 
 // Explicit opt-in only. Never use DATABASE_URL or the application's DB client.
@@ -61,6 +64,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   let db: ReturnType<typeof drizzle<typeof relations>>;
   let baselineFolder: string | undefined;
   let corporateFolder: string | undefined;
+  let paymentFolder: string | undefined;
   const createdDatabases: string[] = [];
   const actor: PortalActor = { id: `staff-${suffix}`, name: "Synthetic Staff", email: "staff@company.test", role: "staff" };
   const config = { EMAIL_FROM: "Test <test@example.invalid>", EMAIL_REPLY_TO: "sales@example.invalid",
@@ -91,11 +95,12 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
 
   beforeAll(async () => {
     baselineFolder = await mkdtemp(path.join(tmpdir(), "corporate-migrations-"));
+    paymentFolder = await mkdtemp(path.join(tmpdir(), "payment-migrations-"));
     corporateFolder = await mkdtemp(path.join(tmpdir(), "workshop-migrations-"));
     const migrations = path.resolve("drizzle");
     const migrationNames = (await readdir(migrations)).sort();
     for (const name of migrationNames) {
-      for (const [folder, cutoff] of [[baselineFolder, "20261013135747"], [corporateFolder, "20261016132854"]]) {
+      for (const [folder, cutoff] of [[baselineFolder, "20261013135747"], [corporateFolder, "20261016132854"], [paymentFolder, "20261209103654"]]) {
         if (name >= cutoff!) continue;
         const destination = path.join(folder!, name);
         await mkdir(destination);
@@ -132,6 +137,12 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         await raw`insert into crm_submission_key (key, payload_hash, corporate_inquiry_id)
           values (${sentinelKey}, ${"a".repeat(64)}, ${savedInquiry!.id})`;
       }
+      const migratedAccountId = randomUUID();
+      if (index === 1) {
+        await migrate(database, { migrationsFolder: paymentFolder });
+        await raw`insert into payment_account (id, method, provider_name, account_name, account_number, is_active)
+          values (${migratedAccountId}, 'bank', 'Preserved bank', 'Preserved team', '1234567890', true)`;
+      }
       if (index === 2) {
         await raw`insert into corporate_inquiry
           (full_name, email, phone, idempotency_key, payload_hash, company, role, program, attendees,
@@ -163,6 +174,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         and table_name = 'registration' and column_name = 'payment_status'`).toHaveLength(0);
       if (index === 1) {
         expect((await raw`select title from workshop where slug = 'corporate-migration-sentinel'`)[0].title).toBe("Preserved workshop");
+        expect((await raw`select is_active, is_primary from payment_account where id = ${migratedAccountId}`)[0])
+          .toEqual({ is_active: true, is_primary: true });
       } else if (index === 2) {
         expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY", programs: null, duration: null });
         expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
@@ -172,8 +185,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     }
     await sql`insert into media (id, key, file_name, content_type, size_bytes)
       values (${qrMediaId}, 'media/synthetic-payment-qr.png', 'qr.png', 'image/png', 8)`;
-    await sql`insert into payment_account (id, method, provider_name, account_name, account_number, qr_media_id)
-      values (${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}, 'bank', 'Synthetic Bank', 'Synthetic Team', '1234567890', ${qrMediaId})`;
+    await sql`insert into payment_account (id, method, provider_name, account_name, account_number, qr_media_id, is_active, is_primary)
+      values (${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}, 'bank', 'Synthetic Bank', 'Synthetic Team', '1234567890', ${qrMediaId}, true, true)`;
     await sql`insert into "user" (id, name, email, email_verified) values (${actor.id}, ${actor.name}, ${actor.email}, true)`;
     await sql`insert into account (id, account_id, provider_id, user_id, updated_at) values (${`google-${suffix}`}, ${`google-${suffix}`}, 'google', ${actor.id}, now())`;
   }, 30000);
@@ -186,6 +199,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       await admin.end();
       if (baselineFolder) await rm(baselineFolder, { recursive: true });
       if (corporateFolder) await rm(corporateFolder, { recursive: true });
+      if (paymentFolder) await rm(paymentFolder, { recursive: true });
     }
   });
 
@@ -938,9 +952,15 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   it("rejects missing payment/primer configuration and QR failures without saving a seat", async () => {
     const fixture = await intakeFixture();
     const key = randomUUID();
-    await expect(saveRegistrationIntake(db, fixture.answers, key,
-      { ...registrationConfig, REGISTRATION_PAYMENT_ACCOUNT_ID: randomUUID() }, now))
-      .rejects.toMatchObject({ code: "intake_unavailable" });
+    // An environment fallback never overrides the database selection, including
+    // an empty installation. Selecting a primary is an explicit admin action.
+    await sql`update payment_account set is_primary = false, is_active = false`;
+    try {
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now))
+        .rejects.toMatchObject({ code: "intake_unavailable" });
+    } finally {
+      await sql`update payment_account set is_active = true, is_primary = true where id = ${registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID}`;
+    }
     await sql`update workshop set primer_video_url = null where id = ${fixture.courseId}`;
     await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
     await sql`update workshop set primer_video_url = 'https://video.company.test/primer' where id = ${fixture.courseId}`;
@@ -1741,6 +1761,150 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       await sql`drop trigger reject_contact_audit on activity_log`;
       await sql`drop function reject_contact_audit()`;
     }
+  });
+
+  const adminActor = () => ({ ...actor, role: "admin" as const });
+  const resetPayments = () => setPaymentSelection(db, adminActor(), {
+    accountIds: [registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID], primaryId: registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID
+  });
+  async function extraAccount(label: string) {
+    return createPaymentAccount(db, adminActor(), { method: "bank", providerName: label, accountName: "Synthetic team", accountNumber: "9876543210", qrMediaId });
+  }
+
+  it("serializes concurrent activations, caps the selection, retains a primary and rejects Staff writes", async () => {
+    const extras = await Promise.all(["A", "B", "C"].map(extraAccount));
+    const primaryId = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      const results = await Promise.allSettled(extras.map(account => activatePaymentAccount(db, adminActor(), { id: account.id })));
+      expect(results.filter(result => result.status === "fulfilled")).toHaveLength(2);
+      const active = await sql`select * from payment_account where is_active = true`;
+      expect(active).toHaveLength(3);
+      expect(active.filter(account => account.is_primary).map(account => account.id)).toEqual([primaryId]);
+      await expect(deactivatePaymentAccount(db, adminActor(), { id: primaryId })).rejects.toThrow(/replacement primary/);
+      await expect(archivePaymentAccount(db, adminActor(), { id: primaryId })).rejects.toThrow(/replacement primary/);
+      await expect(setPaymentSelection(db, actor, { accountIds: [primaryId], primaryId })).rejects.toThrow(/Only portal admins/);
+      const page = await listPaymentAccounts(db, paymentAccountListInput.parse({ limit: 1, offset: 1 }));
+      expect(page.items[0].selectedForNewRegistrations).toBe(page.items[0].isActive);
+      const next = active.find(account => !account.is_primary)!;
+      await makePrimaryPaymentAccount(db, adminActor(), { id: next.id });
+      await deactivatePaymentAccount(db, adminActor(), { id: primaryId });
+      await archivePaymentAccount(db, adminActor(), { id: primaryId });
+      await restorePaymentAccount(db, adminActor(), { id: primaryId });
+      expect((await sql`select is_active, is_primary, archived_at from payment_account where id = ${primaryId}`)[0])
+        .toEqual({ is_active: false, is_primary: false, archived_at: null });
+    } finally { await resetPayments(); }
+  });
+
+  it("serializes primary changes with removal and rejects inconsistent primary rows in the database", async () => {
+    const alternative = await extraAccount("Concurrent primary alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      await activatePaymentAccount(db, adminActor(), { id: alternative.id });
+      await Promise.allSettled([
+        makePrimaryPaymentAccount(db, adminActor(), { id: alternative.id }),
+        deactivatePaymentAccount(db, adminActor(), { id: alternative.id }),
+        archivePaymentAccount(db, adminActor(), { id: alternative.id })
+      ]);
+      const active = await sql`select * from payment_account where is_active = true`;
+      expect(active.length).toBeGreaterThan(0);
+      expect(active.length).toBeLessThanOrEqual(3);
+      expect(active.filter(account => account.is_primary)).toHaveLength(1);
+      expect(active.every(account => account.archived_at === null)).toBe(true);
+      await expect(sql`update payment_account set is_primary = true, is_active = false where id = ${original}`).rejects.toThrow();
+    } finally {
+      await sql`update payment_account set archived_at = null where id = ${alternative.id}`;
+      await resetPayments();
+    }
+  });
+
+  it("keeps a selected account active when edited and rolls selection changes back if audit fails", async () => {
+    const extra = await extraAccount("Audit alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    try {
+      await updatePaymentAccount(db, adminActor(), { id: original, method: "bank", providerName: "Edited selected bank",
+        accountName: "Synthetic Team", accountNumber: "1234567890", qrMediaId });
+      expect((await sql`select is_active, is_primary from payment_account where id = ${original}`)[0])
+        .toEqual({ is_active: true, is_primary: true });
+      await sql`create function reject_payment_audit() returns trigger language plpgsql as $$
+        begin if NEW.entity_type = 'payment_account' then raise exception 'synthetic audit failure'; end if; return NEW; end $$`;
+      await sql`create trigger reject_payment_audit before insert on activity_log for each row execute function reject_payment_audit()`;
+      try {
+        await expect(setPaymentSelection(db, adminActor(), { accountIds: [extra.id], primaryId: extra.id })).rejects.toThrow();
+        expect((await sql`select id from payment_account where is_active = true`).map(row => row.id)).toEqual([original]);
+      } finally {
+        await sql`drop trigger reject_payment_audit on activity_log`;
+        await sql`drop function reject_payment_audit()`;
+      }
+    } finally {
+      await sql`update payment_account set provider_name = 'Synthetic Bank' where id = ${original}`;
+      await resetPayments();
+    }
+  });
+
+  it("saves three destinations in primary order and delivers the original email after account edits", async () => {
+    const a = await extraAccount("Alternative A"), b = await extraAccount("Alternative B");
+    const primaryId = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    try {
+      for (const account of [a, b]) {
+        const id = randomUUID();
+        await sql`insert into media (id, key, file_name, content_type, size_bytes)
+          values (${id}, ${`media/${account.id}.png`}, 'alternative-qr.png', 'image/png', 8)`;
+        await sql`update payment_account set qr_media_id = ${id} where id = ${account.id}`;
+      }
+      vi.mocked(readPaymentQr).mockImplementation(async source => ({ filename: "payment-qr.png", content: source.key, contentType: source.contentType }));
+      await setPaymentSelection(db, adminActor(), { accountIds: [a.id, b.id, primaryId], primaryId });
+      const result = await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now);
+      const [job] = await sql`select * from crm_email_job where id = ${result.jobs[0]}`;
+      expect(job.payload.attachments.map((attachment: { filename: string }) => attachment.filename))
+        .toEqual(["payment-qr-1.png", "payment-qr-2.png", "payment-qr-3.png"]);
+      expect(job.payload.attachments.map((attachment: { content: string }) => attachment.content))
+        .toEqual(["media/synthetic-payment-qr.png", `media/${a.id}.png`, `media/${b.id}.png`]);
+      expect(job.payload.text.indexOf("Synthetic Bank")).toBeLessThan(job.payload.text.indexOf("Alternative A"));
+      expect(job.payload.text.indexOf("Alternative A")).toBeLessThan(job.payload.text.indexOf("Alternative B"));
+      await updatePaymentAccount(db, adminActor(), { id: a.id, method: "bank", providerName: "Later account name",
+        accountName: "Later team", accountNumber: "0000000000", qrMediaId });
+      await resetPayments();
+      expect((await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).jobs).toEqual([]);
+      const capture = vi.fn<EmailTransport>(async () => ({ id: `payment-snapshot-${randomUUID()}` }));
+      await sendEmailJob(db, result.jobs[0], "unused", capture);
+      expect(capture.mock.calls[0][0]).toEqual(job.payload);
+    } finally {
+      vi.mocked(readPaymentQr).mockImplementation(async () => ({ filename: "payment-qr.png", content: "synthetic-base64", contentType: "image/png" }));
+      await resetPayments();
+    }
+  });
+
+  it("rejects an invalid alternative QR rather than silently dropping the destination", async () => {
+    const extra = await extraAccount("Invalid QR alternative");
+    const original = registrationConfig.REGISTRATION_PAYMENT_ACCOUNT_ID;
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    try {
+      await setPaymentSelection(db, adminActor(), { accountIds: [original, extra.id], primaryId: original });
+      await sql`update payment_account set qr_media_id = null where id = ${extra.id}`;
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
+      expect(await sql`select id from registration where idempotency_key = ${key}`).toHaveLength(0);
+    } finally {
+      await sql`update payment_account set qr_media_id = ${qrMediaId} where id = ${extra.id}`;
+      await resetPayments();
+    }
+  });
+
+  it("rechecks account selection after downloads and rolls back instead of attaching mismatched QR data", async () => {
+    const extra = await extraAccount("New selection during download");
+    const fixture = await intakeFixture();
+    const key = randomUUID();
+    vi.mocked(readPaymentQr).mockImplementationOnce(async () => {
+      await setPaymentSelection(db, adminActor(), { accountIds: [extra.id], primaryId: extra.id });
+      return { filename: "payment-qr.png", content: "previous-bytes", contentType: "image/png" };
+    });
+    try {
+      await expect(saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now)).rejects.toMatchObject({ code: "intake_unavailable" });
+      expect(await sql`select id from registration where idempotency_key = ${key}`).toHaveLength(0);
+      expect(await sql`select key from crm_submission_key where key = ${key}`).toHaveLength(0);
+    } finally { await resetPayments(); }
   });
 
 });

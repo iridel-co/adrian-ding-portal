@@ -5,7 +5,7 @@ const harness = vi.hoisted(() => ({
   request: null as Request | null,
   sessionUser: null as null | { id: string },
   identity: null as null | { id: string; name: string; email: string; emailVerified: boolean },
-  crmCall: vi.fn(), registrationCall: vi.fn(), sendCall: vi.fn(), dbCall: vi.fn(), responseStatus: vi.fn()
+  paymentCall: vi.fn(), crmCall: vi.fn(), registrationCall: vi.fn(), sendCall: vi.fn(), dbCall: vi.fn(), responseStatus: vi.fn()
 }));
 vi.mock("@tanstack/react-start/server-only", () => ({}));
 vi.mock("@/features/crm/contact-settings", () => ({ readCrmContactOverrides: vi.fn(async () => ({})), getCrmContactSettings: vi.fn(), saveCrmContactSettings: vi.fn() }));
@@ -58,6 +58,11 @@ vi.mock("@/db", () => ({ getDb: () => ({
     return chain;
   }
 }) }));
+vi.mock("@/features/crm/payment-accounts", () => ({
+  listPaymentAccounts: harness.paymentCall, createPaymentAccount: harness.paymentCall, updatePaymentAccount: harness.paymentCall,
+  activatePaymentAccount: harness.paymentCall, deactivatePaymentAccount: harness.paymentCall, makePrimaryPaymentAccount: harness.paymentCall,
+  setPaymentSelection: harness.paymentCall, archivePaymentAccount: harness.paymentCall, restorePaymentAccount: harness.paymentCall
+}));
 vi.mock("@/features/crm/email", () => ({ sendEmailJob: harness.sendCall }));
 vi.mock("@/features/crm/inquiry-contacts", () => ({ addInquiryContact: harness.crmCall, editInquiryContact: harness.crmCall }));
 vi.mock("@/features/crm/staff", () => ({ changeInquiry: harness.crmCall, inquiryDetail: harness.crmCall,
@@ -69,6 +74,8 @@ vi.mock("@/lib/env", () => ({ getEnv: () => ({ BETTER_AUTH_URL: "https://portal.
 import { RegistrationAction, registrationActionSchema } from "@/features/crm/registration-staff-schemas";
 import { $addInquiryContact, $editInquiryContact, $changeInquiry, $crmAccess, $listInquiries, $listRegistrationSessions, $getRegistrationSession,
   $listRegistrations, $getRegistration, $changeRegistration, $retryRegistrationEmail } from "@/features/crm/functions";
+import { $listPaymentAccounts, $activatePaymentAccount, $deactivatePaymentAccount, $makePrimaryPaymentAccount,
+  $archivePaymentAccount, $restorePaymentAccount, $createPaymentAccount, $updatePaymentAccount, $setPaymentSelection } from "@/features/crm/payment-accounts-functions";
 import { $getCrmContactSettings, $saveCrmContactSettings } from "@/features/crm/contact-settings-functions";
 import { getCrmContactSettings, saveCrmContactSettings } from "@/features/crm/contact-settings";
 
@@ -309,5 +316,35 @@ describe("Registered workshop staff functions", () => {
     harness.registrationCall.mockRejectedValue(new Error("private connection details"));
     await expect($listRegistrationSessions({ data: {} })).rejects.toThrow("crm_unavailable");
     expect(harness.responseStatus).toHaveBeenCalledWith(503);
+  });
+});
+
+describe("payment account authorization", () => {
+  const id = "12345678-abcd-4000-8000-123456789abc";
+  const fields = { method: "bank" as const, providerName: "Test bank", accountName: "Test team", accountNumber: "1234567", qrMediaId: id };
+  const mutations = [
+    () => $activatePaymentAccount({ data: { id } }), () => $deactivatePaymentAccount({ data: { id } }),
+    () => $makePrimaryPaymentAccount({ data: { id } }), () => $archivePaymentAccount({ data: { id } }),
+    () => $restorePaymentAccount({ data: { id } }), () => $createPaymentAccount({ data: fields }),
+    () => $updatePaymentAccount({ data: { id, ...fields } }),
+    () => $setPaymentSelection({ data: { accountIds: [id], primaryId: id } })
+  ];
+  it("allows Staff reads and rejects every Staff mutation before calling the service", async () => {
+    await $listPaymentAccounts({ data: {} });
+    expect(harness.paymentCall).toHaveBeenCalledOnce();
+    harness.paymentCall.mockClear();
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
+    for (const mutate of mutations) await expect(mutate()).rejects.toThrow("admin_access_required");
+    expect(harness.paymentCall).not.toHaveBeenCalled();
+  });
+  it("allows Admin mutations but rejects cross-site requests before calling the service", async () => {
+    harness.identity!.email = "admin@company.test";
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
+    for (const mutate of mutations) await mutate();
+    expect(harness.paymentCall).toHaveBeenCalledTimes(mutations.length);
+    harness.paymentCall.mockClear();
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://attacker.test" } });
+    for (const mutate of mutations) await expect(mutate()).rejects.toThrow("origin_not_allowed");
+    expect(harness.paymentCall).not.toHaveBeenCalled();
   });
 });
