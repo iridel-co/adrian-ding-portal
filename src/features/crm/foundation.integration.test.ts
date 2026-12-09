@@ -395,7 +395,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   const transition = (expectedStatus: string, status: string, extra = {}) => inquiryTransitionSchema.parse({ expectedStatus, status, ...extra });
 
   it("stores v2 contactless inquiries, preserves retry keys and adds independently audited contacts without mail", async () => {
-    const { fullName: _name, email: _email, phone: _phone, program: _program, ...training } = input();
+    const { fullName: _name, email: _email, phone: _phone, program: _program, targetDateText: _targetDateText, ...training } = input();
     const answers = corporateInquiryV2Schema.parse({ ...training, schemaVersion: 2, programs: ["Leadership", "Coaching"], duration: "pocket" });
     const key = randomUUID();
     const jobs = await acceptCorporateInquiry(db, answers, key, config);
@@ -520,14 +520,18 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const { id } = await savedInquiry();
     await changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"));
     await changeInquiry(db, id, actor, transition("TENTATIVE", "LOST", { lostReason: "Timing did not work" }));
-    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 2 }));
-    expect(detail).toMatchObject({ status: "LOST", estimatedValueCentavos: 0, lostReason: "Timing did not work",
+    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 1 }));
+    expect(detail).toMatchObject({ status: "LOST", estimatedValueCentavos: null, lostReason: "Timing did not work",
       targetDateFrom: "2027-01-12", targetDateTo: "2027-01-14" });
     expect(detail.contactedAt).toBeNull();
     expect(detail.proposalSentAt).toBeNull();
     expect(detail.closedAt).toBeInstanceOf(Date);
-    expect(detail.history).toHaveLength(2);
+    expect(detail.history).toHaveLength(1);
     expect(detail.historyHasMore).toBe(true);
+    const next = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 1, offset: 1 }));
+    expect(next.history).toHaveLength(1);
+    expect(next.history[0].id).not.toBe(detail.history[0].id);
+    expect(next.historyHasMore).toBe(false);
     expect(detail).not.toHaveProperty("idempotencyKey");
     expect(detail).not.toHaveProperty("payloadHash");
     for (const job of detail.emailJobs) {
