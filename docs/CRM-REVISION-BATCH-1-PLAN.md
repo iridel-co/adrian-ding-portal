@@ -106,22 +106,23 @@ Batch 1 completion does not imply that these group-registration assignments are
 complete. This scope outline is not a detailed group-registration implementation
 plan and does not change the batch 1 delivery order.
 
-## Decisions to resolve before the affected implementation
+## Implemented defaults and remaining business confirmations
 
-These are proposed defaults or open questions, not requirements confirmed by the
-client. They do not prevent preparing contracts and isolated implementation work.
+The rules below describe implementation decisions and outstanding client review.
+They do not reopen completed work. Bryan approved v2 requiredness and the
+provisional Pocket duration; client confirmations remain distinct from coding.
 
-| Decision | Proposed approach | Why it matters |
+| Decision | Implemented rule / remaining confirmation | Why it matters |
 | --- | --- | --- |
 | Lost and Spam | Keep them as exception states outside the three main sales stages, subject to confirmation. | Existing records and filtering must remain understandable. |
-| Legacy Contacted / Proposal Sent | Preview candidates for Tentative and review the mapping before applying it. A first reply alone does not establish negotiation. | Avoid assigning a stronger business meaning than the recorded event proves. |
-| Legacy Won | Review whether a contract was actually signed before marking Definite. | Old Won means proposal acceptance in the current UI; it is not proof of a signed contract. |
+| Legacy Contacted / Proposal Sent | Approved for the existing test data: CONTACTED → INQUIRY; PROPOSAL_SENT → TENTATIVE. The migration is implemented and applied locally. | Avoid assigning a stronger business meaning than the recorded event proves. |
+| Legacy Won | Approved for the existing test data: WON → DEFINITE. Review any future non-test legacy data before using this mapping. | Old Won means proposal acceptance in the current UI; it is not proof of a signed contract. |
 | First reply tracking | Keep a separate “Record first reply” action and timestamp, independent of sales stage. | Staff may reply while an inquiry remains in Inquiry. Automatic acknowledgments do not count. |
 | No contact information supplied | Accept the inquiry, notify staff, omit the customer acknowledgment when there is no email, and display “No contact details supplied.” | The minutes explicitly make the three contact fields optional. Do not silently require one of them. |
 | Reminder with no contact route | Flag as missing contact information; do not issue a misleading “reply overdue” reminder until a usable email/phone is present. | Staff cannot reply without a contact route. Deadline timing after a contact is added needs agreement. |
 | Contact scope | Initially associate additional contacts with the inquiry's company context; do not merge separate inquiries by company-name text. Confirm whether contacts must be shared across all inquiries for a company. | A reusable company directory requires company identity and linking, beyond an add-contact control. |
 | New contact required fields | Name required; email and phone optional, validated when present. Confirm with the client. | The notes list fields but do not define validation for staff-added contacts. |
-| Programme / designation / duration requiredness | Keep Designation required as Role is today; require at least one selected programme and a duration for the revised form, subject to confirmation. | The notes do not fully specify requiredness for these fields. |
+| Programme / designation / duration requiredness | Implemented as Bryan approved: Designation, at least one programme and duration are required for v2. Keep the documented contract for Ced. | The notes do not fully specify requiredness for these fields. |
 | Pocket duration | Use 2 hours provisionally; confirm. | Structured notes say 2 hours, rough notes say 3. |
 | Active versus shown accounts | Implemented default: 1–3 active accounts, exactly one primary, all active accounts shown. This remains subject to client review. | The minutes cap accounts shown in email, not explicitly all active accounts. |
 
@@ -130,39 +131,44 @@ contact routes, or duration. Display “Not recorded” where appropriate. The n
 remaining signature programmes are pending client material; use published CMS
 programmes without adding placeholder choices.
 
-## Delivery order
+## Delivery status and remaining work
 
-Use three reviewable implementation changes, followed by an integration checkpoint:
+The three implementation slices are already in [PR #19](https://github.com/iridel-co/adrian-ding-portal/pull/19).
+They are retained below as a completion record, not a new implementation queue.
+Checked items mean implemented locally; they do not mean deployed or accepted
+end to end through Ced's public form.
 
-1. Inquiry stages and first-reply tracking.
-2. Additional contacts and revised corporate inquiry contract.
-3. Multiple payment accounts and payment email copy.
-4. Integration verification and release handoff.
+| Part | Portal/API implementation | Verification completed | Remaining work |
+| --- | --- | --- | --- |
+| 1. Inquiry stages and milestones | Complete | Bryan's stage testing; automated lifecycle/reminder checks; desktop/mobile header checks | Review and release checks below. |
+| 2. Company contacts and revised inquiries | Complete, including contact add/edit and the v2 API contract | Admin contact browser acceptance; automated validation, storage, retries, authorization, audit and snapshot checks | Ced's public form, joint integration, Staff-role browser acceptance, staging email delivery and client confirmations. |
+| 3. Payment accounts and email copy | Complete | New payment database tests; account/confirmation screen inspection; rendered email previews | Full Staff-role browser acceptance, staging QR/email delivery and release checks. |
 
-The account work does not depend on the corporate form changes. Each change
-should include its own migration, backend behavior, staff UI, focused tests, and
-documentation so it can be reviewed as a working slice.
+Next work is integration verification and release handoff. Do not reimplement
+contact management, optional intake fields, programmes/duration, or payment
+selection as prerequisites for that work. Fix only gaps demonstrated by review
+or the remaining acceptance scenarios.
 
 ### 1. Inquiry stages and first-reply tracking
 
-- [ ] Define the new status values, allowed transitions, exception states, and
+- [x] Define the new status values, allowed transitions, exception states, and
   required data per transition. “Mark Definite” must explicitly mean the contract
   is signed; no contract-upload feature is implied.
-- [ ] Separate first-contact recording from stage changes. Preserve existing
+- [x] Separate first-contact recording from stage changes. Preserve existing
   first-reply timestamps, proposal values, proposal timestamps, close dates,
   reasons, and audit history even where they are no longer stage prerequisites.
-- [ ] Inventory existing status counts and generate a proposed mapping report
-  against a staging copy. Resolve ambiguous records before the final backfill.
-  Bryan confirmed that the local and hosted app contain test data and approved
+- [x] Supply the status-mapping report and migration for the approved test-data
+  mapping. Staging rehearsal remains a release check below. Bryan confirmed that
+  the local and hosted app contain test data and approved
   NEW/CONTACTED → INQUIRY, PROPOSAL_SENT → TENTATIVE, WON → DEFINITE.
   Standard `pnpm db:migrate` applies this mapping in either environment and
   preserves milestones. The report in `docs/CRM-REVISION-BATCH-1-STATUS-MAPPING.sql`
   remains available for inspecting records.
-- [ ] Update database defaults/checks/indexes and server transition validation;
+- [x] Update database defaults/checks/indexes and server transition validation;
   preserve expected-current-state checks for simultaneous staff edits.
-- [ ] Update status badges, filters, detail actions, bulk actions, and history.
+- [x] Update status badges, filters, detail actions, bulk actions, and history.
   Retain the ability to read historical status names in audit JSON.
-- [ ] Change reminder scheduling and delivery-time eligibility checks to use the
+- [x] Change reminder scheduling and delivery-time eligibility checks to use the
   separate first-reply state and available contact route. Recording a reply or
   closing an inquiry invalidates unclaimed overdue reminders; an already
   in-flight email cannot be recalled.
@@ -177,118 +183,139 @@ without advancing the sales stage; Tentative and Definite have the agreed
 semantics; stale edits fail safely; historical details remain readable; reminders
 stop after an actual first reply regardless of stage.
 
-### 2. Additional contacts and corporate inquiry fields
+### 2. Additional contacts and corporate inquiry fields — implemented
 
-#### Data and staff controls
+**No additional-contact implementation remains.** The add/edit workflow already
+implemented and browser-tested is this part's contact-management requirement.
+The other Portal/API requirements below are also implemented. The remaining
+checklist is integration and acceptance, with ownership stated explicitly.
 
-- [ ] Add an inquiry-contact table with inquiry ownership, name, optional email
-  and phone, actor/time metadata, and audited additions. Keep the original form
-  submission intact; additional contacts are separate staff-entered records.
-- [ ] Allow both authorized Admin and Staff to add contacts through protected
-  server functions. Existing access controls and origin checks still apply.
-- [ ] Show submitted contact and additional contacts in a clearly labeled
-  section under the company heading. Empty email/phone values render as missing
-  text rather than broken `mailto:` or `tel:` links.
-- [ ] Return the contacts in inquiry detail; record additions in the existing
-  inquiry history. Adding a contact does not automatically send or resend mail.
-- [ ] Add editing, archiving, primary-contact selection, or cross-inquiry contact
-  sharing only if the agreed workflow requires them; they are not stated add-contact
-  requirements in the minutes.
-  Bryan approved editing additional contacts on December 9. Name/email/phone
-  edits now include before/after audit history and stale-edit protection. The
-  submitted contact stays preserved; archiving/primary/shared contacts remain out.
+#### Completed: data and staff controls
 
-#### Revised intake and communication
+- [x] Store additional contacts on their owning inquiry, with name, optional
+  email/phone and actor/time metadata; preserve the original form submission.
+- [x] Allow authorized Admin and Staff through protected server functions with
+  the existing origin checks. Automated authorization checks cover these roles;
+  Staff-role browser acceptance remains separate.
+- [x] Keep the company as the page heading and distinguish the original contact
+  from additional company contacts. Render missing values without broken links.
+- [x] Return contacts in inquiry detail and audit additions without sending or
+  resending emails or redirecting saved recipients.
+- [x] Edit additional contacts, as Bryan approved on December 9, with before/after
+  audit history, stale-edit protection and transaction rollback if audit fails.
 
-- [ ] Split corporate contact validation from registration validation. Corporate
-  name/email/phone become optional; individual registration fields stay required.
-  Normalize empty optional corporate fields consistently to null in storage.
-- [ ] Update corporate database nullability and normalized-email checks without
-  relaxing registration constraints inherited from the shared helper.
-- [ ] Show “Designation” instead of “Role”; retain the legacy `role` request field
-  during compatibility support rather than breaking callers for a label change.
-- [ ] Add multiple programme selections and duration storage. Keep selected
-  programme titles as submission snapshots, consistent with current intake;
-  retain existing “Also interested in” answers separately.
-- [ ] Use stable duration values with display labels: Keynote (1 hr), Pocket
-  (provisionally 2 hrs), Halfday (3–4 hrs), Full Day (8 hrs), Two Days (16 hrs).
-- [ ] Update staff summaries, programme sorting/display, customer acknowledgment,
-  internal notification, overdue templates, and previews for arrays and blanks.
-  Greet a customer without a supplied name generically.
-- [ ] Always save the inquiry and team notification atomically. Queue a customer
-  acknowledgment only when an email is supplied. With no email, show that no
-  acknowledgment was applicable rather than creating a permanently failing job.
-- [ ] Leave queued/sent email snapshots and retry recipients unchanged. A staff
-  contact addition must not redirect historical email jobs.
+Admin browser acceptance passed for add/edit, required-name and invalid-phone
+validation, clearing phone, refresh persistence, cancel without saving, audit
+history with actor/time, two-tab conflict rejection and reopening with current
+values. This is completed work, not another task to schedule.
 
-Primary files: `src/db/schema/crm.ts`, schema exports/relations,
-`src/features/crm/schemas.ts`, `service.ts`, `functions.ts`, `staff.ts`,
-`templates.tsx`, `src/routes/_app/inquiries/`, and a new contact service/UI.
+Deleting/archiving contacts, primary-contact selection and cross-inquiry sharing
+remain outside the agreed slice; they are not pending implementation items.
 
-#### Ced's integration contract
+#### Completed: revised intake and communication
 
-- [ ] Agree an explicit revised request shape, for example `schemaVersion: 2`
-  with `programs: string[]`, `duration`, and optional corporate contact fields.
-  Keep the legacy request shape accepted during the web transition. Document
-  exact bounds, empty-field handling, accepted response, and error behavior.
-- [ ] Preserve legacy normalization and payload hashing for legacy requests.
-  A retry of an already accepted old request must still match its saved key;
-  converting all old payloads to the new shape before hashing would break this.
-- [ ] Update the public OpenAPI generator and API contract. Supply old/new
-  request examples and contactless submission/confirmation scenarios.
-- [ ] Handoff public form updates: contact details → company → training request;
-  optional contact fields, Designation, programme multi-select, duration, and
-  review summary with contact/company information separated from training details.
-- [ ] Handoff confirmation copy: promise an acknowledgment email only when an
-  email was supplied. Preserve unresolved original retry payloads/keys across
-  deployment; do not silently transform them into new submissions.
+- [x] Accept optional corporate name/email/phone in v2 and normalize omitted or
+  blank values to null, while retaining required individual-registration contacts.
+- [x] Apply the corporate nullability/validation changes without relaxing
+  workshop-registration constraints. The local migration has run.
+- [x] Display **Designation** while retaining the API field `role`.
+- [x] Store multiple programme-title snapshots and duration; retain
+  `alsoInterested` separately and preserve legacy rows without invented values.
+- [x] Support Keynote (1 hr), Pocket (provisionally 2 hrs), Halfday (3–4 hrs),
+  Full Day (8 hrs) and Two Days (16 hrs).
+- [x] Update staff summaries, programme sorting/display and email rendering for
+  multiple programmes, duration and absent contacts, including generic greetings.
+- [x] Save the inquiry and team notification atomically; queue the customer
+  acknowledgment only when a submitted email exists.
+- [x] Show missing contact information and suppress overdue reminders until a
+  usable submitted or additional email/phone exists. Keep the original deadline
+  when a contact is added; a different timing policy needs explicit agreement.
+- [x] Preserve queued/sent email snapshots and retry recipients after contact
+  additions or edits.
 
-Portal contract files: `src/features/shared/openapi.ts`,
-`src/features/shared/public-schemas.ts`, and `docs/web-api-contract.md`.
-The latter is currently an existing untracked draft: preserve its content and
-review before incorporating revisions.
+These behaviors have automated coverage. The public-form-to-Portal/email flow
+still needs joint acceptance after Ced integrates the form; screenshots from
+synthetic fixtures are not evidence of that end-to-end flow.
 
-Web handoff locations: `web/src/lib/corporate-inquiry.ts`,
-`web/src/app/corporate-training/_sections/inquiry-{form,model,schedule-fields,review}.tsx`
-(model is `.ts`), and the inquiry-received summary/handoff. Ced implements these
+#### Completed: Portal contract and handoff documentation
+
+- [x] Define and document `schemaVersion: 2`, `programs: string[]`, duration,
+  optional contacts, validation bounds, normalization and response/error behavior.
+- [x] Retain unversioned requests, their normalization/hash and original retry
+  keys without silently converting old retries into v2 requests.
+- [x] Update OpenAPI and the committed API contract, including old/new examples
+  and contactless submission/confirmation scenarios.
+- [x] Document the public form order, fields, review summary, conditional email
+  promise and retry rules for Ced. Documentation being ready does not establish
+  that Ced's implementation or joint acceptance is complete.
+
+Portal references: [v2 handoff](crm/INQUIRY-V2.md),
+[API contract](web-api-contract.md), `src/features/shared/openapi.ts`,
+`src/features/crm/schemas.ts`, `service.ts`, `staff.ts`, `inquiry-contacts.ts`,
+`templates.tsx`, `src/components/crm/inquiry-contacts.tsx` and
+`src/routes/_app/inquiries/`.
+
+#### Remaining part 2 work — integration and acceptance only
+
+- [ ] **Ced:** integrate the public v2 form: contact details → company → training
+  request; optional name/email/phone, Designation, programme multi-select,
+  duration and a review summary separating contact/company from training details.
+- [ ] **Ced:** update success copy so an acknowledgment email is promised only
+  when an email was supplied; preserve original payloads/keys for unresolved
+  retries across deployment.
+- [ ] **Bryan + Ced:** verify the integrated form against the documented contract:
+  legacy and v2 submissions, contactless and email-only submissions, invalid
+  input, multiple programmes/duration, lost-response retries without duplicates,
+  Portal readback and the expected saved email jobs/content.
+- [ ] **Bryan:** run browser acceptance as Staff for the already implemented
+  contact add/edit workflow; investigate only failures found by this check.
+- [ ] **Bryan:** verify real staging delivery to controlled recipients, including
+  a generic greeting for email-only submissions and no acknowledgment for
+  contactless submissions. Keep this distinct from template/database tests.
+- [ ] **Bryan + client:** confirm provisional Pocket duration and any requested
+  change to contact scope or reminder timing. Keep current implemented defaults
+  unless a different rule is explicitly agreed; do not add a company directory
+  or other contact features as implied follow-up work.
+
+Ced's web locations are `web/src/lib/corporate-inquiry.ts` and
+`web/src/app/corporate-training/_sections/inquiry-{form,model,schedule-fields,review}`
+(model is `.ts`, components `.tsx`), plus the inquiry-received summary/handoff,
 in the separate web repository.
 
-Acceptance: both old and revised forms save correctly; old accepted requests
-still replay without duplicate records; a company inquiry without contact details
-saves and notifies staff; multiple programmes/duration survive intake through
-staff view and email; Staff can add contacts with a recorded actor and time.
+Part 2 is **implemented** in Portal/API. Mark it **integrated** only after the
+public-form scenarios above pass. Hosted rollout remains in the shared release
+checkpoint; it does not require rebuilding the completed contact controls.
 
 ### 3. Multiple payment accounts and email wording
 
-- [ ] After agreeing active-versus-shown semantics, replace the one-active-account
+- [x] Using the implemented active/shown default, replace the one-active-account
   restriction with one primary plus up to two alternatives for payment emails.
   Use deterministic ordering: primary first, alternatives by saved position.
-- [ ] Preserve Admin-only account mutations and Staff read access.
-- [ ] Define one transaction-safe operation for saving the active selection and
+- [x] Preserve Admin-only account mutations and Staff read access.
+- [x] Define one transaction-safe operation for saving the active selection and
   primary. Serialize all activate/deactivate/archive/primary changes with the same
   database lock; enforce primary uniqueness in the database. Concurrent operations
   must not leave zero eligible accounts, multiple primaries, or over three selected.
-- [ ] Support an empty initial installation, but block registration intake until
+- [x] Support an empty initial installation, but block registration intake until
   at least one complete, nonarchived payment destination is configured. Once a
   valid selection exists, require a replacement before removing its last account
   or primary.
-- [ ] Backfill the existing active account as primary. Inspect the environment
-  fallback `REGISTRATION_PAYMENT_ACCOUNT_ID` before migration; promote a valid
-  fallback only through an explicit migration decision when no active account
-  exists. An environment value must not silently override the chosen set later.
-- [ ] Update the payment-account page with explicit Primary, Active/Shown, and
+- [x] Backfill the database-active account as primary and remove runtime environment
+  fallback selection. If none was active, an admin must explicitly select a valid
+  primary. Target-environment configuration inspection remains a rollout check.
+- [x] Update the payment-account page with explicit Primary, Active/Shown, and
   Inactive states, primary selection, useful validation, and replacement guidance.
-- [ ] Update registration intake from selecting one destination to validating
+- [x] Update registration intake from selecting one destination to validating
   and snapshotting the whole chosen set. Preserve its download-outside-locks and
   recheck-before-save behavior for every QR and account. Reject invalid selections
   clearly instead of silently dropping a configured alternative.
-- [ ] Render 1–3 labeled account/QR blocks in HTML and plain text, with uniquely
+- [x] Render 1–3 labeled account/QR blocks in HTML and plain text, with uniquely
   named QR attachments. Keep all details and attachments together in the saved
   email payload; retries use the original payload after account edits.
-- [ ] Bold the HTML instruction and match the plain text wording:
+- [x] Bold the HTML instruction and match the plain text wording:
   “Reply to this email thread with your registration reference and a photo or
   screenshot of your payment proof.”
-- [ ] Keep the existing manual payment verification flow and payment methods;
+- [x] Keep the existing manual payment verification flow and payment methods;
   listing alternatives does not add automatic payment processing.
 
 Primary files: `src/db/schema/payments.ts`,
@@ -303,16 +330,19 @@ unchanged; a normal individual registration and payment acknowledgment still wor
 
 ## Verification and release checkpoint
 
-- [ ] Add or update focused tests for real behavior: lifecycle transitions,
+- [x] Add or update focused tests for real behavior: lifecycle transitions,
   first-reply/reminder independence, contactless inquiries, contact authorization
   and history, legacy retries, multi-programme storage, payment-selection
   concurrency, QR/email snapshots, and account edit/retry behavior.
-- [ ] Extend existing `foundation.integration.test.ts` coverage for migration
+- [x] Extend existing `foundation.integration.test.ts` coverage for migration
   backfills, foreign keys/checks, and transactions using temporary databases.
   Use `CRM_INTEGRATION_DATABASE_URL`, never a production connection for tests.
-- [ ] Run Portal `pnpm typecheck`, `pnpm test`, and `pnpm build` after implementation.
+- [x] Run Portal `pnpm typecheck`, `pnpm test`, and `pnpm build` after implementation.
   Database tests require the explicit local integration database opt-in; record
   separately whether they ran rather than treating a skipped suite as proof.
+- [ ] Resolve the known Turnstile test/verification discrepancy before treating
+  the full database suite as passing; do not repeat completed contact work to
+  address this unrelated assertion.
 - [ ] Rehearse on staging data: old stages including ambiguous Won records,
   multiple inquiry histories, missing new fields, active/fallback payment setup,
   and already queued email jobs. Review before/after counts and sample records.
@@ -329,7 +359,7 @@ unchanged; a normal individual registration and payment acknowledgment still wor
 - [ ] Write a rollback procedure per migration. Additive fields can remain when
   rolling back compatible code; status conversion and multi-active-account writes
   require a tested reverse mapping or forward fix, not an assumed code-only rollback.
-- [ ] Prepare screenshots and a concise change list for Bobby's client review.
+- [x] Prepare screenshots and a concise change list for Bobby's client review.
   Publishing updates to a team channel and deploying are separate authorized
   actions; this planning task does neither.
 
@@ -341,35 +371,21 @@ has an exact integration contract. It is integrated when the revised public form
 has also passed the staging scenarios. Production completion requires deployed
 migrations, application verification, and the client's review of the resulting flow.
 
-No delivery-date commitment is made by this plan. The largest uncertainties for
-this batch are legacy-stage mapping, contact sharing across inquiries, and the
-public-form integration schedule.
+No delivery-date commitment is made by this plan. The remaining dependencies are
+public-form integration, client review of provisional defaults, staging acceptance
+and release preparation. Cross-inquiry contact sharing is outside this batch.
 
-## Slice 3 implementation checkpoint — December 9
+## Current verification checkpoint — December 9
 
-Implemented the simple active/shown default and a single audited, serialized
-selection operation. Admin actions show accounts, remove alternatives and switch
-primary; active editing retains the selection. The primary cannot be removed
-until a replacement is selected. Registration checks every selected account and
-QR, downloads outside locks, rechecks all snapshots, and saves 1–3 labeled
-destinations with matching, uniquely named QR attachments. HTML bolds the revised
-reply-to-thread instruction; plain text uses the same wording. Old jobs are not
-rewritten. Rollout, fallback inspection and rollback guidance are in
-`docs/crm/PAYMENT-ACCOUNTS.md`.
+Local migrations applied successfully. Typecheck, 494 unit tests and build pass.
+The isolated PostgreSQL suite passes 93/94 cases, including the new contact and
+payment cases. The remaining failure expects Turnstile verification calls despite
+the existing hard-coded bypass, also documented in PR #18. Resolving that known
+test/verification discrepancy remains open; the full database suite is not green.
 
-Do not infer deployment or migration success from the implementation. Local
-Postgres is running, but this sandbox rejects its TCP connection with EPERM.
-Database integration coverage and payment-account browser acceptance remain
-outstanding. Admin contact checks for slice 2 passed; Staff browser checks and
-Ced's integrated public form remain outstanding.
-
-### PR preparation update
-
-The initial database network blocker was resolved later on December 9. Local
-migrations applied successfully. Database integration now passes 93/94 cases;
-the one remaining failure expects Turnstile calls despite the existing hard-coded
-bypass (also documented in PR #18). Newly added payment cases pass. Typecheck,
-494 unit tests and build pass. Screenshot fixtures were removed and the prior
-payment selection was restored and verified. See the newer verification notes
-in `docs/crm/INQUIRY-V2.md` and `docs/crm/PAYMENT-ACCOUNTS.md`; earlier blocker
-notes above describe the initial attempts rather than current verification.
+Admin contact browser acceptance and the responsive Inquiry header checks passed.
+Payment screenshots and email previews show rendering with synthetic fixtures;
+they do not establish real staging delivery or Ced's public-form integration.
+Screenshot fixtures were removed and the prior payment selection was restored
+and verified. See [inquiry verification](crm/INQUIRY-V2.md) and
+[payment verification/rollout](crm/PAYMENT-ACCOUNTS.md) for details.
