@@ -264,3 +264,14 @@ messages or stacks. Public error responses remain unchanged. The generic
 `intake_unavailable` response alone still cannot identify the failing setting.
 Local logs appear in the server terminal. Previously deployed requests will not
 gain these diagnostics retroactively; reproduce after the new Portal deployment.
+
+### Multiple payment accounts
+
+Apply migrations before opening Payment accounts or accepting new workshop
+registrations. Admins can show one primary and up to two alternative accounts in
+new payment emails. Staff can read the accounts. The existing active account
+becomes primary during migration; if none is active, choose one explicitly.
+`REGISTRATION_PAYMENT_ACCOUNT_ID` no longer supplies a fallback. All selected
+accounts must have complete details and a valid QR. Emails save the ordered
+accounts and matching QR attachments together; old jobs and retries keep their
+original contents. See [payment selection and rollout](docs/crm/PAYMENT-ACCOUNTS.md).

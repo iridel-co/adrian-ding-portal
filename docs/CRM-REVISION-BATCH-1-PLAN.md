@@ -2,10 +2,13 @@
 
 Date: December 8, 2026
 
-Status (December 9): slice 1 committed on `feat/crm-inquiry-stages` after Bryan's
-successful manual test. Slice 2 is implemented locally and awaiting database
-integration/manual acceptance and Ced's public form integration. Slice 3 remains
-planning-only. Nothing in this status establishes hosted deployment.
+Status (December 9): slice 1 is committed on `feat/crm-inquiry-stages` after
+Bryan's successful manual test. Slice 2 is committed; Admin contact browser checks
+passed, while database integration, Staff-role acceptance and Ced's public form
+integration remain outstanding. Slice 3 is implemented locally with one primary
+plus up to two active/shown alternatives. Its migration, database integration
+suite and browser acceptance are blocked by local database network access in this
+execution sandbox. Nothing in this status establishes hosted deployment.
 
 Slice 2 decisions approved by Bryan on December 9: version 2 requests with
 optional name/email/phone, required programme selections and duration; retain
@@ -119,7 +122,7 @@ client. They do not prevent preparing contracts and isolated implementation work
 | New contact required fields | Name required; email and phone optional, validated when present. Confirm with the client. | The notes list fields but do not define validation for staff-added contacts. |
 | Programme / designation / duration requiredness | Keep Designation required as Role is today; require at least one selected programme and a duration for the revised form, subject to confirmation. | The notes do not fully specify requiredness for these fields. |
 | Pocket duration | Use 2 hours provisionally; confirm. | Structured notes say 2 hours, rough notes say 3. |
-| Active versus shown accounts | Recommended simple policy: 1–3 active accounts, exactly one primary, all active accounts shown. Confirm whether more active accounts may exist with only three selected for email. | The minutes cap accounts shown in email, not explicitly all active accounts. |
+| Active versus shown accounts | Implemented default: 1–3 active accounts, exactly one primary, all active accounts shown. This remains subject to client review. | The minutes cap accounts shown in email, not explicitly all active accounts. |
 
 Do not invent missing legacy values, contract-signature dates, programme choices,
 contact routes, or duration. Display “Not recorded” where appropriate. The nine
@@ -340,3 +343,21 @@ migrations, application verification, and the client's review of the resulting f
 No delivery-date commitment is made by this plan. The largest uncertainties for
 this batch are legacy-stage mapping, contact sharing across inquiries, and the
 public-form integration schedule.
+
+## Slice 3 implementation checkpoint — December 9
+
+Implemented the simple active/shown default and a single audited, serialized
+selection operation. Admin actions show accounts, remove alternatives and switch
+primary; active editing retains the selection. The primary cannot be removed
+until a replacement is selected. Registration checks every selected account and
+QR, downloads outside locks, rechecks all snapshots, and saves 1–3 labeled
+destinations with matching, uniquely named QR attachments. HTML bolds the revised
+reply-to-thread instruction; plain text uses the same wording. Old jobs are not
+rewritten. Rollout, fallback inspection and rollback guidance are in
+`docs/crm/PAYMENT-ACCOUNTS.md`.
+
+Do not infer deployment or migration success from the implementation. Local
+Postgres is running, but this sandbox rejects its TCP connection with EPERM.
+Database integration coverage and payment-account browser acceptance remain
+outstanding. Admin contact checks for slice 2 passed; Staff browser checks and
+Ced's integrated public form remain outstanding.
