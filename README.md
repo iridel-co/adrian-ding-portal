@@ -23,6 +23,13 @@ port 55432 is available before starting the database.
 Migrations are applied by `pnpm db:migrate`, not automatically by Compose.
 Corporate intake, email sending and scheduler execution are disabled by default.
 
+The inquiry-stage migration uses the approved mapping for the existing local
+and hosted test data. Run `pnpm db:migrate` in each environment. It applies
+`NEW → INQUIRY`, `CONTACTED → INQUIRY`, `PROPOSAL_SENT → TENTATIVE`, and
+`WON → DEFINITE` while retaining existing timestamps, values, and history.
+The target database is selected by `DATABASE_URL`; migrating the local database
+does not update the hosted one. This migration does not delete or reseed records.
+
 ### Google OAuth
 
 1. Create an OAuth client (type "Web application") at https://console.cloud.google.com/apis/credentials
