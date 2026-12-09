@@ -59,6 +59,7 @@ vi.mock("@/db", () => ({ getDb: () => ({
   }
 }) }));
 vi.mock("@/features/crm/email", () => ({ sendEmailJob: harness.sendCall }));
+vi.mock("@/features/crm/inquiry-contacts", () => ({ addInquiryContact: harness.crmCall, editInquiryContact: harness.crmCall }));
 vi.mock("@/features/crm/staff", () => ({ changeInquiry: harness.crmCall, inquiryDetail: harness.crmCall,
   listInquiries: harness.crmCall, retryInquiryEmail: harness.crmCall }));
 vi.mock("@/features/crm/registration-staff", () => ({ listRegistrationSessions: harness.registrationCall,
@@ -66,7 +67,7 @@ vi.mock("@/features/crm/registration-staff", () => ({ listRegistrationSessions: 
   registrationDetail: harness.registrationCall, changeRegistration: harness.registrationCall, retryRegistrationEmail: harness.registrationCall }));
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ BETTER_AUTH_URL: "https://portal.test" }) }));
 import { RegistrationAction, registrationActionSchema } from "@/features/crm/registration-staff-schemas";
-import { $changeInquiry, $crmAccess, $listInquiries, $listRegistrationSessions, $getRegistrationSession,
+import { $addInquiryContact, $editInquiryContact, $changeInquiry, $crmAccess, $listInquiries, $listRegistrationSessions, $getRegistrationSession,
   $listRegistrations, $getRegistration, $changeRegistration, $retryRegistrationEmail } from "@/features/crm/functions";
 import { $getCrmContactSettings, $saveCrmContactSettings } from "@/features/crm/contact-settings-functions";
 import { getCrmContactSettings, saveCrmContactSettings } from "@/features/crm/contact-settings";
@@ -90,6 +91,29 @@ beforeEach(() => {
 });
 
 describe("Registered CRM permissions", () => {
+  it.each(["add", "edit"])("allows Staff and Admin to %s contacts and rejects missing/foreign origins and removed assignments", async operation => {
+    const data = { inquiryId: "12345678-abcd-4000-8000-123456789abc", name: "New Contact", email: " PERSON@COMPANY.TEST " };
+    const call = () => operation === "add" ? $addInquiryContact({ data }) : $editInquiryContact({ data: {
+      ...data, contactId: data.inquiryId, expected: { name: "Original", email: null, phone: null }
+    } });
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST" });
+    await expect(call()).rejects.toThrow("origin_not_allowed");
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://attacker.test" } });
+    await expect(call()).rejects.toThrow("origin_not_allowed");
+    expect(harness.crmCall).not.toHaveBeenCalled();
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
+    await call();
+    if (operation === "add") expect(harness.crmCall).toHaveBeenLastCalledWith(expect.anything(), data.inquiryId, expect.objectContaining({ role: "staff" }), expect.objectContaining({ email: "person@company.test", phone: null }));
+    else expect(harness.crmCall).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ role: "staff" }), expect.objectContaining({ email: "person@company.test", phone: null }));
+    harness.identity!.email = "admin@company.test";
+    await call();
+    expect(harness.crmCall).toHaveBeenCalledTimes(2);
+    harness.identity!.email = "cms@company.test";
+    await expect(call()).rejects.toThrow("staff_access_required");
+    harness.sessionUser = null;
+    await expect(call()).rejects.toThrow("Unauthorized");
+    expect(harness.crmCall).toHaveBeenCalledTimes(2);
+  });
   const contactValues = { corporatePhone: "+639171234567", corporateReplyTo: "sales@company.test", registrationReplyTo: "workshops@company.test" };
   it("denies contact settings reads and writes to staff, signed-out and CMS-only users", async () => {
     await expect($getCrmContactSettings()).rejects.toThrow("admin_access_required");

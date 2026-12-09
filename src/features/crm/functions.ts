@@ -7,7 +7,8 @@ import { getCorporateMailConfig, getRegistrationMailConfig } from "./config";
 import { readCrmContactOverrides } from "./contact-settings";
 import { sendEmailJob } from "./email";
 import { CrmErrorCode, IntakeError, IntakeErrorCode } from "./errors";
-import { inquiryListSchema, inquiryMilestoneSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
+import { inquiryContactEditSchema, inquiryContactSchema, inquiryListSchema, inquiryMilestoneSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
+import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationEmailRetrySchema, registrationListSchema,
   registrationSessionListSchema } from "./registration-staff-schemas";
@@ -39,6 +40,14 @@ export const $changeInquiry = createServerFn({ method: "POST" }).middleware([sta
 export const $recordInquiryMilestone = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(inquiryMilestoneSchema.safeExtend({ id: z.uuid() }))
   .handler(({ data, context }) => staffAction(() => recordInquiryMilestone(getDb(), data.id, context.actor, data)));
+
+export const $addInquiryContact = createServerFn({ method: "POST" }).middleware([staffMiddleware])
+  .validator(inquiryContactSchema.extend({ inquiryId: z.uuid() }))
+  .handler(({ data, context }) => staffAction(() => addInquiryContact(getDb(), data.inquiryId, context.actor, data)));
+
+export const $editInquiryContact = createServerFn({ method: "POST" }).middleware([staffMiddleware])
+  .validator(inquiryContactEditSchema)
+  .handler(({ data, context }) => staffAction(() => editInquiryContact(getDb(), context.actor, data)));
 
 export const $retryInquiryEmail = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(z.strictObject({ inquiryId: z.uuid(), jobId: z.uuid() }))

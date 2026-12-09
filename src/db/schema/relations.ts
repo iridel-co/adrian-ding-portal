@@ -2,7 +2,7 @@ import { defineRelations } from "drizzle-orm";
 
 import { activityLog } from "./activity-log";
 import { account, session, user, verification } from "./auth";
-import { corporateInquiry, crmEmailJob, crmSubmissionKey, registration } from "./crm";
+import { corporateInquiry, crmEmailJob, crmSubmissionKey, inquiryContact, registration } from "./crm";
 import { crmContactSettings } from "./crm-contact-settings";
 import { faq } from "./faq";
 import { media } from "./media";
@@ -31,6 +31,7 @@ export const relations = defineRelations(
     faq,
     activityLog,
     corporateInquiry,
+    inquiryContact,
     crmContactSettings,
     crmEmailJob,
     crmSubmissionKey,

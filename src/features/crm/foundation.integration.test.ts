@@ -31,6 +31,8 @@ import { acceptRegistration as saveRegistrationIntake } from "./registration-ser
 import { registrationSchema } from "./schemas";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
+import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
+import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { sendEmailJob, type EmailTransport } from "./email";
 import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
@@ -145,7 +147,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         await migrate(database, { migrationsFolder: migrations });
         const mapped = await raw`select * from corporate_inquiry order by id`;
         const mapping: Record<string, string> = { NEW: 'INQUIRY', CONTACTED: 'INQUIRY', PROPOSAL_SENT: 'TENTATIVE', WON: 'DEFINITE' };
-        expect(mapped).toEqual(fixturesBefore.map(row => ({ ...row, status: mapping[row.status] })));
+        expect(mapped).toEqual(fixturesBefore.map(row => ({ ...row, status: mapping[row.status], programs: null, duration: null })));
       } else {
         await migrate(database, { migrationsFolder: migrations });
       }
@@ -162,7 +164,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       if (index === 1) {
         expect((await raw`select title from workshop where slug = 'corporate-migration-sentinel'`)[0].title).toBe("Preserved workshop");
       } else if (index === 2) {
-        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY" });
+        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY", programs: null, duration: null });
         expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
         expect((await raw`select * from crm_submission_key where key = ${sentinelKey}`)[0])
           .toMatchObject({ corporate_inquiry_id: savedInquiry!.id, registration_id: null, payload_hash: "a".repeat(64) });
@@ -377,6 +379,77 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     return { id: row.id as string, jobs };
   };
   const transition = (expectedStatus: string, status: string, extra = {}) => inquiryTransitionSchema.parse({ expectedStatus, status, ...extra });
+
+  it("stores v2 contactless inquiries, preserves retry keys and adds independently audited contacts without mail", async () => {
+    const { fullName: _name, email: _email, phone: _phone, program: _program, ...training } = input();
+    const answers = corporateInquiryV2Schema.parse({ ...training, schemaVersion: 2, programs: ["Leadership", "Coaching"], duration: "pocket" });
+    const key = randomUUID();
+    const jobs = await acceptCorporateInquiry(db, answers, key, config);
+    expect(jobs).toHaveLength(1);
+    const [before] = await sql`select * from corporate_inquiry where idempotency_key = ${key}`;
+    expect(before).toMatchObject({ full_name: null, email: null, phone: null, programs: ["Leadership", "Coaching"], duration: "pocket" });
+    expect(await acceptCorporateInquiry(db, answers, key, config)).toEqual([]);
+    await expect(acceptCorporateInquiry(db, { ...answers, duration: "full_day" }, key, config)).rejects.toMatchObject({ code: "idempotency_key_mismatch" });
+    await sql`update corporate_inquiry set created_at = now() - interval '7 days', sla_due_at = now() - interval '5 days' where id = ${before.id}`;
+    await queueOverdueInquiries(db, schedulerConfig);
+    expect(await sql`select id from crm_email_job where corporate_inquiry_id = ${before.id} and kind = 'corporate_overdue'`).toHaveLength(0);
+    const [snapshot] = await sql`select payload from crm_email_job where id = ${jobs[0]}`;
+    const contact = await addInquiryContact(db, before.id, actor, inquiryContactSchema.parse({ name: "New Person", email: " NEW@COMPANY.TEST " }));
+    const detail = await inquiryDetail(db, before.id, inquiryPageSchema.parse({}));
+    expect(detail.contacts.map(row => row.id)).toEqual([contact.id]);
+    expect(detail.history[0].changes.contactAdded?.to).toMatchObject({ name: "New Person", email: "new@company.test" });
+    expect(detail.history[0].changes.actor?.to?.id).toBe(actor.id);
+    expect(detail.hasContactRoute).toBe(true);
+    expect(detail.email).toBeNull();
+    expect(await sql`select payload from crm_email_job where id = ${jobs[0]}`).toEqual([snapshot]);
+    expect(await sql`select id from crm_email_job where corporate_inquiry_id = ${before.id}`).toHaveLength(1);
+    const other = await savedInquiry();
+    expect((await inquiryDetail(db, other.id, inquiryPageSchema.parse({}))).contacts).toHaveLength(0);
+    await expect(addInquiryContact(db, randomUUID(), actor, inquiryContactSchema.parse({ name: "Missing" }))).rejects.toMatchObject({ code: "inquiry_not_found" });
+  });
+
+  it("rolls back contact additions when their audit entry fails", async () => {
+    const { id } = await savedInquiry();
+    await sql`alter table activity_log add constraint contact_test_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
+    try {
+      await expect(addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Rollback Person" }))).rejects.toSatisfy(error => code(error) === "23514");
+      expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).contacts).toHaveLength(0);
+    } finally { await sql`alter table activity_log drop constraint contact_test_reject_audit`; }
+  });
+
+  it("audits contact edits, prevents cross-inquiry and stale updates, and preserves submission/mail snapshots", async () => {
+    const { id, jobs } = await savedInquiry();
+    const other = await savedInquiry();
+    const contact = await addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Original Person", email: "original@company.test" }));
+    const [submission] = await sql`select * from corporate_inquiry where id = ${id}`;
+    const mail = await sql`select * from crm_email_job where corporate_inquiry_id = ${id} order by id`;
+    const expected = { name: contact.name, email: contact.email, phone: contact.phone };
+    const edit = { inquiryId: id, contactId: contact.id, name: "Updated Person", email: null, phone: "+639171234567", expected };
+    await expect(editInquiryContact(db, actor, { ...edit, inquiryId: other.id })).rejects.toMatchObject({ code: "inquiry_contact_not_found" });
+    const after = await editInquiryContact(db, actor, edit);
+    expect(after).toMatchObject({ name: "Updated Person", email: null, phone: "+639171234567", createdAt: contact.createdAt, createdBy: contact.createdBy });
+    await expect(editInquiryContact(db, actor, { ...edit, name: "Stale Writer" })).rejects.toMatchObject({ status: 409, code: "inquiry_contact_changed" });
+    const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({}));
+    expect(detail.history[0].changes.contactEdited).toMatchObject({ from: expected, to: { name: "Updated Person", email: null, phone: "+639171234567" } });
+    expect(detail.history[0].changes.actor?.to?.id).toBe(actor.id);
+    const unchanged = { name: after.name, email: after.email, phone: after.phone };
+    await editInquiryContact(db, actor, { ...edit, expected: unchanged });
+    expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).history).toHaveLength(2);
+    expect((await sql`select * from corporate_inquiry where id = ${id}`)[0]).toEqual(submission);
+    expect(await sql`select * from crm_email_job where corporate_inquiry_id = ${id} order by id`).toEqual(mail);
+    expect(jobs).toHaveLength(2);
+  });
+
+  it("rolls back contact edits when saving history fails", async () => {
+    const { id } = await savedInquiry();
+    const contact = await addInquiryContact(db, id, actor, inquiryContactSchema.parse({ name: "Original Person" }));
+    await sql`alter table activity_log add constraint contact_edit_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
+    try {
+      await expect(editInquiryContact(db, actor, { inquiryId: id, contactId: contact.id, name: "Changed Person", email: null, phone: null,
+        expected: { name: contact.name, email: contact.email, phone: contact.phone } })).rejects.toSatisfy(error => code(error) === "23514");
+      expect((await inquiryDetail(db, id, inquiryPageSchema.parse({}))).contacts).toEqual([contact]);
+    } finally { await sql`alter table activity_log drop constraint contact_edit_reject_audit`; }
+  });
 
   it("applies status/search filters before pagination and includes closed inquiries in Non-spam", async () => {
     const marker = `Filter_${suffix}%`;

@@ -33,7 +33,9 @@ export const corporateInquirySchema = z.strictObject({
   venue: requiredText(300),
   context: optionalText(5000),
   alsoInterested: z.array(requiredText(200, 1)).max(20).default([])
-}).superRefine((input, context) => {
+}).superRefine(validateTargetDates);
+
+function validateTargetDates(input: { targetDateFrom?: string | null; targetDateTo?: string | null; targetDateText?: string | null }, context: z.RefinementCtx) {
   if (input.targetDateFrom && input.targetDateText) {
     context.addIssue({ code: "custom", path: ["targetDateText"], message: "Choose picked dates or a rough date description." });
   }
@@ -46,7 +48,35 @@ export const corporateInquirySchema = z.strictObject({
   if (input.targetDateFrom && input.targetDateTo && input.targetDateTo < input.targetDateFrom) {
     context.addIssue({ code: "custom", path: ["targetDateTo"], message: "End date cannot precede start date." });
   }
+}
+
+const optionalContact = (schema: z.ZodString) => z.string().trim().pipe(z.union([schema, z.literal("")])).optional().transform(value => value || null);
+// Validate trimmed blanks as missing; nonblank values retain the registration-grade checks.
+const optionalEmail = z.string().trim().toLowerCase().max(254).pipe(z.union([z.email(), z.literal("")])).optional().transform(value => value || null);
+const optionalPhone = z.string().trim().pipe(z.union([contactFields.phone, z.literal("")])).optional().transform(value => value || null);
+export const inquiryContactSchema = z.strictObject({
+  name: requiredText(200), email: optionalEmail, phone: optionalPhone
 });
+export const inquiryContactEditSchema = inquiryContactSchema.extend({
+  inquiryId: z.uuid(), contactId: z.uuid(),
+  expected: z.strictObject({ name: z.string().max(200), email: z.string().max(254).nullable(), phone: z.string().max(40).nullable() })
+});
+
+export const inquiryDurations = ["keynote", "pocket", "half_day", "full_day", "two_days"] as const;
+export const inquiryDurationLabels: Record<typeof inquiryDurations[number], string> = {
+  keynote: "Keynote (1 hr)", pocket: "Pocket (2 hrs)", half_day: "Halfday (3–4 hrs)",
+  full_day: "Full Day (8 hrs)", two_days: "Two Days (16 hrs)"
+};
+const { program: _legacyProgram, ...revisedFields } = corporateInquirySchema.shape;
+export const corporateInquiryV2Schema = z.strictObject({
+  ...revisedFields,
+  schemaVersion: z.literal(2),
+  fullName: optionalContact(z.string().trim().max(200).min(2)),
+  email: optionalEmail,
+  phone: optionalPhone,
+  programs: z.array(requiredText(200, 1)).min(1).max(20).refine(values => new Set(values).size === values.length, "Choose each programme once."),
+  duration: z.enum(inquiryDurations)
+}).superRefine(validateTargetDates);
 
 // The request body of the public inquiry endpoint: the answers, a honeypot field and a Turnstile token.
 export const corporateInquirySubmissionSchema = corporateInquirySchema.safeExtend({
@@ -54,10 +84,26 @@ export const corporateInquirySubmissionSchema = corporateInquirySchema.safeExten
   turnstileToken: z.string().min(1).max(2048)
 });
 
+export const corporateInquiryV2SubmissionSchema = corporateInquiryV2Schema.safeExtend({
+  website: z.string().max(200).default(""), turnstileToken: z.string().min(1).max(2048)
+});
+export const corporateInquirySubmissionUnion = z.union([corporateInquirySubmissionSchema, corporateInquiryV2SubmissionSchema]);
+export function corporateSubmissionValidator(requireToken: boolean) {
+  return requireToken ? corporateInquirySubmissionUnion : z.union([
+    corporateInquirySubmissionSchema.safeExtend({ turnstileToken: z.string().max(2048) }),
+    corporateInquiryV2SubmissionSchema.safeExtend({ turnstileToken: z.string().max(2048) })
+  ]);
+}
+
 // Validate the Idempotency-Key header separately from the submission body.
 export const idempotencyKeySchema = z.uuidv4().transform((value) => value.toLowerCase());
 
 export type CorporateInquiryInput = z.output<typeof corporateInquirySchema>;
+export type CorporateInquiryAnswers = CorporateInquiryInput | z.output<typeof corporateInquiryV2Schema>;
+export type CorporateMailData = Omit<CorporateInquiryInput, "fullName" | "email" | "phone"> & {
+  fullName: string | null; email: string | null; phone: string | null;
+  programs?: string[]; duration?: typeof inquiryDurations[number];
+};
 
 export const inquiryPageSchema = z.strictObject({
   limit: z.number().int().min(1).max(100).default(50),

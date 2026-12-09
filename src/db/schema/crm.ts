@@ -47,9 +47,14 @@ function submissionColumns() {
 
 export const corporateInquiry = pgTable("corporate_inquiry", {
   ...submissionColumns(),
+  fullName: text("full_name"),
+  email: text("email"),
+  phone: text("phone"),
   company: text("company").notNull(),
   role: text("role").notNull(),
   program: text("program").notNull(),
+  programs: jsonb("programs").$type<string[]>(),
+  duration: text("duration"),
   attendees: text("attendees").notNull(),
   targetDateFrom: date("target_date_from"),
   targetDateTo: date("target_date_to"),
@@ -72,6 +77,8 @@ export const corporateInquiry = pgTable("corporate_inquiry", {
   check("corporate_inquiry_email_normalized", sql`${table.email} = lower(btrim(${table.email})) AND ${table.email} <> ''`),
   check("corporate_inquiry_payload_hash_sha256", sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`),
   check("corporate_inquiry_programs_array", sql`jsonb_typeof(${table.alsoInterested}) = 'array'`),
+  check("corporate_inquiry_selected_programs", sql`${table.programs} IS NULL OR (jsonb_typeof(${table.programs}) = 'array' AND jsonb_array_length(${table.programs}) BETWEEN 1 AND 20)`),
+  check("corporate_inquiry_duration", sql`${table.duration} IS NULL OR ${table.duration} IN ('keynote', 'pocket', 'half_day', 'full_day', 'two_days')`),
   check("corporate_inquiry_target_dates_consistent", sql`
     (${table.targetDateFrom} IS NOT NULL AND ${table.targetDateText} IS NULL
       AND (${table.targetDateTo} IS NULL OR ${table.targetDateTo} >= ${table.targetDateFrom}))
@@ -87,6 +94,21 @@ export const corporateInquiry = pgTable("corporate_inquiry", {
       AND btrim(${table.lostReason}) <> ''
       AND (${table.proposalSentAt} IS NULL OR (${table.contactedAt} IS NOT NULL AND ${table.estimatedValueCentavos} IS NOT NULL)))
   `)
+]);
+
+export const inquiryContact = pgTable("inquiry_contact", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  inquiryId: uuid("inquiry_id").notNull().references(() => corporateInquiry.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, table => [
+  index("inquiry_contact_inquiry_idx").on(table.inquiryId, table.createdAt, table.id),
+  check("inquiry_contact_name_present", sql`btrim(${table.name}) <> ''`),
+  check("inquiry_contact_email_normalized", sql`${table.email} IS NULL OR (${table.email} = lower(btrim(${table.email})) AND ${table.email} <> '')`),
+  check("inquiry_contact_phone_present", sql`${table.phone} IS NULL OR btrim(${table.phone}) <> ''`)
 ]);
 
 // Key by code so reusing a former course code cannot reuse its issued numbers.

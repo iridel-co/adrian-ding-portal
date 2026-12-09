@@ -2,12 +2,13 @@ import "@tanstack/react-start/server-only";
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { CrmEmailKind, CrmEmailState, activityLog, corporateInquiry, corporateInquiryStatus, crmEmailJob } from "@/db/schema";
+import { CrmEmailKind, CrmEmailState, activityLog, corporateInquiry, corporateInquiryStatus, crmEmailJob, inquiryContact } from "@/db/schema";
 import { diffChanges, logActivity } from "@/features/shared/audit";
 import type { PortalActor } from "@/lib/access";
 import { sendEmailJob, type EmailTransport } from "./email";
 import { EmailDeliveryErrorCode, IntakeError, IntakeErrorCode } from "./errors";
 import { legacyInquiryStatuses, assertInquiryTransition } from "./lifecycle";
+import { inquiryHasContactRoute } from "./inquiry-contacts";
 import type { inquiryListSchema, inquiryMilestoneSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 
 const { idempotencyKey: _key, payloadHash: _hash, ...inquiryFields } = getTableColumns(corporateInquiry);
@@ -27,6 +28,8 @@ const historyChangesSchema = z.object({
   contactedAt: change(z.string()), proposalSentAt: change(z.string()), closedAt: change(z.string()),
   estimatedValueCentavos: change(z.number()), lostReason: change(z.string()),
   actor: change(z.object({ id: z.string(), name: z.string(), email: z.string() })),
+  contactAdded: change(z.object({ id: z.uuid(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() })),
+  contactEdited: change(z.object({ id: z.uuid(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() })),
   emailRetry: change(z.object({ jobId: z.uuid(), state: z.string(), attemptCount: z.number() }))
 });
 
@@ -38,9 +41,10 @@ export async function listInquiries(db: Db, input: z.output<typeof inquiryListSc
     status: sql`${corporateInquiry.status}::text`, createdAt: corporateInquiry.createdAt, slaDueAt: corporateInquiry.slaDueAt };
   const rows = await db.select({
     id: corporateInquiry.id, company: corporateInquiry.company,
-    fullName: corporateInquiry.fullName, email: corporateInquiry.email, program: corporateInquiry.program,
+    fullName: corporateInquiry.fullName, email: corporateInquiry.email, phone: corporateInquiry.phone,
+    program: corporateInquiry.program, programs: corporateInquiry.programs,
     createdAt: corporateInquiry.createdAt, status: corporateInquiry.status, slaDueAt: corporateInquiry.slaDueAt,
-    contactedAt: corporateInquiry.contactedAt, proposalSentAt: corporateInquiry.proposalSentAt
+    contactedAt: corporateInquiry.contactedAt, proposalSentAt: corporateInquiry.proposalSentAt, hasContactRoute: inquiryHasContactRoute
   })
     .from(corporateInquiry).where(and(
       input.status === "all" ? undefined : input.status === "non-spam" ? ne(corporateInquiry.status, "SPAM") : eq(corporateInquiry.status, input.status),
@@ -50,7 +54,7 @@ export async function listInquiries(db: Db, input: z.output<typeof inquiryListSc
 }
 
 export async function inquiryDetail(db: Db, id: string, page: z.output<typeof inquiryPageSchema>) {
-  const [inquiry] = await db.select(inquiryFields).from(corporateInquiry).where(eq(corporateInquiry.id, id));
+  const [inquiry] = await db.select({ ...inquiryFields, hasContactRoute: inquiryHasContactRoute }).from(corporateInquiry).where(eq(corporateInquiry.id, id));
   if (!inquiry) throw new IntakeError(404, IntakeErrorCode.InquiryNotFound);
   const history = await db.select({
     id: activityLog.id, action: activityLog.action,
@@ -60,8 +64,10 @@ export async function inquiryDetail(db: Db, id: string, page: z.output<typeof in
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id)).limit(page.limit + 1).offset(page.offset);
   const emailJobs = await db.select(emailFields).from(crmEmailJob).where(eq(crmEmailJob.corporateInquiryId, id))
     .orderBy(crmEmailJob.kind);
+  const contacts = await db.select().from(inquiryContact).where(eq(inquiryContact.inquiryId, id))
+    .orderBy(asc(inquiryContact.createdAt), asc(inquiryContact.id));
   return {
-    ...inquiry, emailJobs, history: history.slice(0, page.limit).map(entry => ({
+    ...inquiry, contacts, emailJobs, history: history.slice(0, page.limit).map(entry => ({
       ...entry,
       changes: historyChangesSchema.parse(entry.changes)
     })), historyHasMore: history.length > page.limit

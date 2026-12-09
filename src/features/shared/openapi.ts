@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { IntakeErrorCode } from "@/features/crm/errors";
-import { corporateInquirySubmissionSchema } from "@/features/crm/schemas";
+import { corporateInquirySubmissionUnion } from "@/features/crm/schemas";
 import {
   clientSchema,
   faqSchema,
@@ -223,7 +223,7 @@ function readOperation(operation: ReadOperation, components: Record<string, Json
 }
 
 function inquiryOperation(components: Record<string, JsonSchema>) {
-  const body = hoistDefs(toSchema(corporateInquirySubmissionSchema, "input"), components);
+  const body = hoistDefs(toSchema(corporateInquirySubmissionUnion, "input"), components);
   const errors = Object.fromEntries(
     Object.entries(INQUIRY_ERROR_CODES).map(([status, codes]) => [
       status,

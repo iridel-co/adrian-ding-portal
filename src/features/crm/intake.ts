@@ -6,7 +6,7 @@ import { readCrmContactOverrides } from "./contact-settings";
 import { sendEmailJob } from "./email";
 import { IntakeError, IntakeErrorCode } from "./errors";
 import { handleOptions, readJson } from "./http";
-import { corporateInquirySubmissionSchema, idempotencyKeySchema } from "./schemas";
+import { corporateSubmissionValidator, idempotencyKeySchema } from "./schemas";
 import { acceptCorporateInquiry } from "./service";
 import { verifyCorporateTurnstile } from "./turnstile";
 
@@ -38,8 +38,7 @@ async function handlePost(request: Request, headers: Headers, origins: string[],
   context.stage = "validation";
   const key = idempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
   if (!key.success) throw new IntakeError(400, IntakeErrorCode.InvalidIdempotencyKey);
-  const schema = verification.TURNSTILE_SECRET_KEY ? corporateInquirySubmissionSchema
-    : corporateInquirySubmissionSchema.safeExtend({ turnstileToken: z.string().max(2048) });
+  const schema = corporateSubmissionValidator(Boolean(verification.TURNSTILE_SECRET_KEY));
   const parsed = schema.safeParse(await readJson(request));
   if (!parsed.success) throw new IntakeError(400, IntakeErrorCode.InvalidSubmission);
   const { website, turnstileToken, ...answers } = parsed.data;
