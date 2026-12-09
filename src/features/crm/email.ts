@@ -56,7 +56,7 @@ export async function sendEmailJob(db: DbOrTx, id: string, apiKey: string,
     const [{ instant }] = await tx.execute<{ instant: string }>(sql`select clock_timestamp() as instant`);
     const now = new Date(instant);
     if (job.state === CrmEmailState.Sending && job.leaseExpiresAt && job.leaseExpiresAt > now) return null;
-    if (job.kind === CrmEmailKind.CorporateOverdue && (!inquiry || inquiry.status !== "NEW" || inquiry.slaDueAt >= now)) {
+    if (job.kind === CrmEmailKind.CorporateOverdue && (!inquiry || inquiry.status !== "INQUIRY" || inquiry.contactedAt !== null || inquiry.slaDueAt >= now)) {
       await tx.update(crmEmailJob).set({ state: CrmEmailState.Skipped, leaseExpiresAt: null, lastErrorCode: EmailDeliveryErrorCode.InquiryReminderObsolete }).where(eq(crmEmailJob.id, id));
       return null;
     }

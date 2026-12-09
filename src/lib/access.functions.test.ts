@@ -176,15 +176,15 @@ describe("Registered CRM permissions", () => {
       await expect($crmAccess()).rejects.toThrow("origin_not_allowed");
     }
     harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: metadata });
-    await expect($changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "NEW", status: "CONTACTED" } })).rejects.toThrow("origin_not_allowed");
+    await expect($changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "INQUIRY", status: "TENTATIVE" } })).rejects.toThrow("origin_not_allowed");
     expect(harness.dbCall).not.toHaveBeenCalled();
     expect(harness.crmCall).not.toHaveBeenCalled();
   });
   it("requires an approved origin on CRM mutations", async () => {
     harness.request = new Request("https://portal.test/_server/action", { method: "POST" });
-    await expect($changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "NEW", status: "CONTACTED" } })).rejects.toThrow("origin_not_allowed");
+    await expect($changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "INQUIRY", status: "TENTATIVE" } })).rejects.toThrow("origin_not_allowed");
     harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
-    await $changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "NEW", status: "CONTACTED" } });
+    await $changeInquiry({ data: { id: "12345678-abcd-4000-8000-123456789abc", expectedStatus: "INQUIRY", status: "TENTATIVE" } });
     expect(harness.crmCall).toHaveBeenCalledOnce();
   });
   it("hides unexpected business database failures", async () => {

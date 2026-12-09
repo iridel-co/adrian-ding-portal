@@ -7,8 +7,8 @@ import { getCorporateMailConfig, getRegistrationMailConfig } from "./config";
 import { readCrmContactOverrides } from "./contact-settings";
 import { sendEmailJob } from "./email";
 import { CrmErrorCode, IntakeError, IntakeErrorCode } from "./errors";
-import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
-import { changeInquiry, inquiryDetail, listInquiries, retryInquiryEmail } from "./staff";
+import { inquiryListSchema, inquiryMilestoneSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
+import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationEmailRetrySchema, registrationListSchema,
   registrationSessionListSchema } from "./registration-staff-schemas";
 import { changeRegistration, listRegistrations, listRegistrationSessions, registrationDetail,
@@ -35,6 +35,10 @@ export const $getInquiry = createServerFn({ method: "GET" }).middleware([staffMi
 export const $changeInquiry = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(inquiryTransitionSchema.safeExtend({ id: z.uuid() }))
   .handler(({ data, context }) => staffAction(() => changeInquiry(getDb(), data.id, context.actor, data)));
+
+export const $recordInquiryMilestone = createServerFn({ method: "POST" }).middleware([staffMiddleware])
+  .validator(inquiryMilestoneSchema.safeExtend({ id: z.uuid() }))
+  .handler(({ data, context }) => staffAction(() => recordInquiryMilestone(getDb(), data.id, context.actor, data)));
 
 export const $retryInquiryEmail = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(z.strictObject({ inquiryId: z.uuid(), jobId: z.uuid() }))

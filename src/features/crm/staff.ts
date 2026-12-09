@@ -7,8 +7,8 @@ import { diffChanges, logActivity } from "@/features/shared/audit";
 import type { PortalActor } from "@/lib/access";
 import { sendEmailJob, type EmailTransport } from "./email";
 import { EmailDeliveryErrorCode, IntakeError, IntakeErrorCode } from "./errors";
-import { assertInquiryTransition } from "./lifecycle";
-import type { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
+import { legacyInquiryStatuses, assertInquiryTransition } from "./lifecycle";
+import type { inquiryListSchema, inquiryMilestoneSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 
 const { idempotencyKey: _key, payloadHash: _hash, ...inquiryFields } = getTableColumns(corporateInquiry);
 const emailFields = {
@@ -18,8 +18,12 @@ const emailFields = {
 };
 
 const change = <T extends z.ZodType>(value: T) => z.object({ from: value.nullable(), to: value.nullable() }).optional();
+const historicalInquiryStatusSchema = z.union([
+  z.enum(corporateInquiryStatus.enumValues), z.enum(legacyInquiryStatuses)
+]);
 const historyChangesSchema = z.object({
-  status: change(z.enum(corporateInquiryStatus.enumValues)),
+  // Audit rows may contain status names from before the December terminology change.
+  status: change(historicalInquiryStatusSchema),
   contactedAt: change(z.string()), proposalSentAt: change(z.string()), closedAt: change(z.string()),
   estimatedValueCentavos: change(z.number()), lostReason: change(z.string()),
   actor: change(z.object({ id: z.string(), name: z.string(), email: z.string() })),
@@ -35,7 +39,8 @@ export async function listInquiries(db: Db, input: z.output<typeof inquiryListSc
   const rows = await db.select({
     id: corporateInquiry.id, company: corporateInquiry.company,
     fullName: corporateInquiry.fullName, email: corporateInquiry.email, program: corporateInquiry.program,
-    createdAt: corporateInquiry.createdAt, status: corporateInquiry.status, slaDueAt: corporateInquiry.slaDueAt
+    createdAt: corporateInquiry.createdAt, status: corporateInquiry.status, slaDueAt: corporateInquiry.slaDueAt,
+    contactedAt: corporateInquiry.contactedAt, proposalSentAt: corporateInquiry.proposalSentAt
   })
     .from(corporateInquiry).where(and(
       input.status === "all" ? undefined : input.status === "non-spam" ? ne(corporateInquiry.status, "SPAM") : eq(corporateInquiry.status, input.status),
@@ -73,9 +78,7 @@ export async function changeInquiry(db: Db, id: string, actor: PortalActor, inpu
     assertInquiryTransition(before.status, input.status);
     const [after] = await tx.update(corporateInquiry).set({
       status: input.status, updatedAt: sql`clock_timestamp()`,
-      ...(input.status === "CONTACTED" ? { contactedAt: sql`clock_timestamp()` } : {}),
-      ...(input.status === "PROPOSAL_SENT" ? { proposalSentAt: sql`clock_timestamp()`, estimatedValueCentavos: input.estimatedValueCentavos } : {}),
-      ...(["WON", "LOST"].includes(input.status) ? { closedAt: sql`clock_timestamp()` } : {}),
+      ...(["DEFINITE", "LOST"].includes(input.status) ? { closedAt: sql`clock_timestamp()` } : {}),
       ...(input.status === "LOST" ? { lostReason: input.lostReason } : {})
     }).where(eq(corporateInquiry.id, id)).returning({
       status: corporateInquiry.status,
@@ -91,6 +94,40 @@ export async function changeInquiry(db: Db, id: string, actor: PortalActor, inpu
       changes: { ...diffChanges(before, after), actor: { from: null, to: { id: actor.id, name: actor.name, email: actor.email } } }
     });
     return { changed: true, status: after.status };
+  });
+}
+
+export async function recordInquiryMilestone(db: Db, id: string, actor: PortalActor,
+  input: z.output<typeof inquiryMilestoneSchema>) {
+  return db.transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx.execute(sql`set local statement_timeout = '10s'`);
+    const [before] = await tx.select().from(corporateInquiry).where(eq(corporateInquiry.id, id)).for("update");
+    if (!before) throw new IntakeError(404, IntakeErrorCode.InquiryNotFound);
+    if (before.status !== input.expectedStatus) throw new IntakeError(409, IntakeErrorCode.InquiryStatusChanged);
+
+    const field = input.milestone === "first_reply" ? "contactedAt" : "proposalSentAt";
+    if (before[field]) return { changed: false, milestone: input.milestone };
+    const [after] = await tx.update(corporateInquiry).set({
+      ...(input.milestone === "first_reply"
+        ? { contactedAt: sql`clock_timestamp()` }
+        : { proposalSentAt: sql`clock_timestamp()`, estimatedValueCentavos: input.estimatedValueCentavos }),
+      updatedAt: sql`clock_timestamp()`
+    }).where(eq(corporateInquiry.id, id)).returning({
+      contactedAt: corporateInquiry.contactedAt, proposalSentAt: corporateInquiry.proposalSentAt,
+      estimatedValueCentavos: corporateInquiry.estimatedValueCentavos
+    });
+
+    if (input.milestone === "first_reply") {
+      await tx.update(crmEmailJob).set({ state: CrmEmailState.Skipped, leaseExpiresAt: null, lastErrorCode: EmailDeliveryErrorCode.InquiryReminderObsolete })
+        .where(and(eq(crmEmailJob.corporateInquiryId, id), eq(crmEmailJob.kind, CrmEmailKind.CorporateOverdue),
+          inArray(crmEmailJob.state, [CrmEmailState.Pending, CrmEmailState.Failed])));
+    }
+    await logActivity(tx, {
+      userId: actor.id, action: "update", entityType: "corporate_inquiry", entityId: id,
+      changes: { ...diffChanges(before, after), actor: { from: null, to: { id: actor.id, name: actor.name, email: actor.email } } }
+    });
+    return { changed: true, milestone: input.milestone };
   });
 }
 

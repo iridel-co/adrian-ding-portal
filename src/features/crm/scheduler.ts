@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, asc, eq, inArray, isNotNull, lt, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { CrmEmailKind, CrmEmailState, corporateInquiry, crmEmailJob } from "@/db/schema";
 import type { DbOrTx } from "@/features/shared/db-types";
@@ -18,7 +18,7 @@ export async function queueOverdueInquiries(db: DbOrTx, config: CorporateMailCon
     await tx.execute(sql`set local lock_timeout = '5s'`);
     await tx.execute(sql`set local statement_timeout = '10s'`);
     const inquiries = await tx.select().from(corporateInquiry).where(and(
-      eq(corporateInquiry.status, "NEW"), lt(corporateInquiry.slaDueAt, sql`clock_timestamp()`),
+      eq(corporateInquiry.status, "INQUIRY"), isNull(corporateInquiry.contactedAt), lt(corporateInquiry.slaDueAt, sql`clock_timestamp()`),
       notExists(tx.select({ id: crmEmailJob.id }).from(crmEmailJob).where(and(
         eq(crmEmailJob.corporateInquiryId, corporateInquiry.id), eq(crmEmailJob.kind, CrmEmailKind.CorporateOverdue))))
     )).orderBy(asc(corporateInquiry.slaDueAt), asc(corporateInquiry.id)).limit(QUEUE_LIMIT).for("update", { skipLocked: true });

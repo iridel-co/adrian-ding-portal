@@ -32,7 +32,7 @@ import { registrationSchema } from "./schemas";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { sendEmailJob, type EmailTransport } from "./email";
-import { changeInquiry, inquiryDetail, listInquiries, retryInquiryEmail } from "./staff";
+import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 import { changeRegistration as saveRegistrationChange, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
@@ -130,7 +130,25 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
         await raw`insert into crm_submission_key (key, payload_hash, corporate_inquiry_id)
           values (${sentinelKey}, ${"a".repeat(64)}, ${savedInquiry!.id})`;
       }
-      await migrate(database, { migrationsFolder: migrations });
+      if (index === 2) {
+        await raw`insert into corporate_inquiry
+          (full_name, email, phone, idempotency_key, payload_hash, company, role, program, attendees,
+            target_date, venue, sla_due_at, status, contacted_at, proposal_sent_at, estimated_value_centavos, closed_at)
+          select 'Fixture', 'fixture@example.invalid', '09171234567', gen_random_uuid(), repeat('b', 64),
+            stage, 'HR', 'Leadership', '10', 'Next year', 'Office', now() + interval '2 days',
+            stage::corporate_inquiry_status, now(),
+            case when stage <> 'CONTACTED' then now() end,
+            case when stage <> 'CONTACTED' then 12345 end,
+            case when stage = 'WON' then now() end
+          from unnest(array['CONTACTED', 'PROPOSAL_SENT', 'WON']) as stage`;
+        const fixturesBefore = await raw`select * from corporate_inquiry order by id`;
+        await migrate(database, { migrationsFolder: migrations });
+        const mapped = await raw`select * from corporate_inquiry order by id`;
+        const mapping: Record<string, string> = { NEW: 'INQUIRY', CONTACTED: 'INQUIRY', PROPOSAL_SENT: 'TENTATIVE', WON: 'DEFINITE' };
+        expect(mapped).toEqual(fixturesBefore.map(row => ({ ...row, status: mapping[row.status] })));
+      } else {
+        await migrate(database, { migrationsFolder: migrations });
+      }
       await migrate(database, { migrationsFolder: migrations });
       const [ledger] = await raw`select count(*)::int as count from drizzle.__drizzle_migrations`;
       expect(ledger.count).toBe(migrationNames.length);
@@ -144,7 +162,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       if (index === 1) {
         expect((await raw`select title from workshop where slug = 'corporate-migration-sentinel'`)[0].title).toBe("Preserved workshop");
       } else if (index === 2) {
-        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual(savedInquiry);
+        expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY" });
         expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
         expect((await raw`select * from crm_submission_key where key = ${sentinelKey}`)[0])
           .toMatchObject({ corporate_inquiry_id: savedInquiry!.id, registration_id: null, payload_hash: "a".repeat(64) });
@@ -196,8 +214,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       const saved = await savedInquiry({ ...input(), company: `${marker} ${name}`, program: name });
       await sql`update corporate_inquiry set created_at = now() - ${index}::int * interval '1 day',
         sla_due_at = now() + ${index + 1}::int * interval '1 day' where id = ${saved.id}`;
-      if (index === 1) await changeInquiry(db, saved.id, actor, transition("NEW", "CONTACTED"));
-      if (index === 2) await changeInquiry(db, saved.id, actor, transition("NEW", "SPAM"));
+      if (index === 1) await changeInquiry(db, saved.id, actor, transition("INQUIRY", "TENTATIVE"));
+      if (index === 2) await changeInquiry(db, saved.id, actor, transition("INQUIRY", "SPAM"));
     }
     await assertPages(extra => listInquiries(db, inquiryListSchema.parse({ search: marker, status: "non-spam", ...extra })),
       ["company", "program", "status", "createdAt", "slaDueAt"], (row, key) =>
@@ -252,13 +270,13 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       .rejects.toSatisfy(error => code(error) === "23514");
   });
 
-  it("saves NEW, its deadline, receipt and email snapshots atomically", async () => {
+  it("saves an inquiry, its deadline, receipt and email snapshots atomically", async () => {
     const answers = input();
     const key = randomUUID();
     const ids = await acceptCorporateInquiry(db, answers, key, config, now);
     expect(ids).toHaveLength(2);
     const [row] = await sql`select * from corporate_inquiry where idempotency_key = ${key}`;
-    expect(row.status).toBe("NEW");
+    expect(row.status).toBe("INQUIRY");
     expect(row.sla_due_at.toISOString()).toBe(new Date("2026-10-20T10:00:00+08:00").toISOString());
     expect(row).not.toHaveProperty("consent_at");
     expect(row.created_at.toISOString()).toBe(now.toISOString());
@@ -298,18 +316,16 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     }
   });
 
-  it("enforces required proposal and loss fields in the database", async () => {
+  it("enforces the new terminal and loss fields in the database", async () => {
     const key = randomUUID();
     await acceptCorporateInquiry(db, input(), key, config, now);
     const [row] = await sql`select id from corporate_inquiry where idempotency_key = ${key}`;
     await expect(sql`update corporate_inquiry set status = 'LOST', closed_at = now() where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
     await expect(sql`update corporate_inquiry set target_date_to = '2027-01-11' where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
-    await sql`update corporate_inquiry set status = 'CONTACTED', contacted_at = now() where id = ${row.id}`;
-    await expect(sql`update corporate_inquiry set status = 'PROPOSAL_SENT', proposal_sent_at = now() where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
+    await sql`update corporate_inquiry set status = 'TENTATIVE' where id = ${row.id}`;
     await expect(sql`update corporate_inquiry set estimated_value_centavos = -1 where id = ${row.id}`).rejects.toSatisfy(error => code(error) === "23514");
-    await sql`update corporate_inquiry set status = 'PROPOSAL_SENT', proposal_sent_at = now(), estimated_value_centavos = 0 where id = ${row.id}`;
-    await sql`update corporate_inquiry set status = 'WON', closed_at = now() where id = ${row.id}`;
-    expect((await sql`select status from corporate_inquiry where id = ${row.id}`)[0].status).toBe("WON");
+    await sql`update corporate_inquiry set status = 'DEFINITE', closed_at = now() where id = ${row.id}`;
+    expect((await sql`select status from corporate_inquiry where id = ${row.id}`)[0].status).toBe("DEFINITE");
   });
 
   it("claims delivery once and retries the original saved message and identity after failure", async () => {
@@ -365,16 +381,13 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   it("applies status/search filters before pagination and includes closed inquiries in Non-spam", async () => {
     const marker = `Filter_${suffix}%`;
     const ids: string[] = [];
-    for (const status of ["NEW", "CONTACTED", "LOST", "WON", "SPAM"] as const) {
+    for (const status of ["INQUIRY", "TENTATIVE", "LOST", "DEFINITE", "SPAM"] as const) {
       const { id } = await savedInquiry({ ...input(), company: marker });
       ids.push(id);
-      if (status === "CONTACTED" || status === "WON") await changeInquiry(db, id, actor, transition("NEW", "CONTACTED"));
-      if (status === "WON") {
-        await changeInquiry(db, id, actor, transition("CONTACTED", "PROPOSAL_SENT", { estimatedValueCentavos: 12345 }));
-        await changeInquiry(db, id, actor, transition("PROPOSAL_SENT", "WON"));
-      }
-      if (status === "LOST") await changeInquiry(db, id, actor, transition("NEW", "LOST", { lostReason: "Not a fit" }));
-      if (status === "SPAM") await changeInquiry(db, id, actor, transition("NEW", "SPAM"));
+      if (status === "TENTATIVE" || status === "DEFINITE") await changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"));
+      if (status === "DEFINITE") await changeInquiry(db, id, actor, transition("TENTATIVE", "DEFINITE"));
+      if (status === "LOST") await changeInquiry(db, id, actor, transition("INQUIRY", "LOST", { lostReason: "Not a fit" }));
+      if (status === "SPAM") await changeInquiry(db, id, actor, transition("INQUIRY", "SPAM"));
     }
     await savedInquiry({ ...input(), company: marker.replace("_", "X").replace("%", "anything") });
     const all = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "all" }));
@@ -383,7 +396,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const second = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "non-spam", limit: 2, offset: 2 }));
     expect(first.hasMore).toBe(true);
     expect(second.hasMore).toBe(false);
-    expect([...first.items, ...second.items].map(row => row.status).sort()).toEqual(["CONTACTED", "LOST", "NEW", "WON"]);
+    expect([...first.items, ...second.items].map(row => row.status).sort()).toEqual(["DEFINITE", "INQUIRY", "LOST", "TENTATIVE"]);
     expect(new Set([...first.items, ...second.items].map(row => row.id)).size).toBe(4);
     const spam = await listInquiries(db, inquiryListSchema.parse({ search: marker, status: "SPAM" }));
     expect(spam.items).toHaveLength(1);
@@ -393,15 +406,15 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   it("serializes conflicting changes and saves one audit entry with the actor and actual timestamps", async () => {
     const { id } = await savedInquiry();
     const outcomes = await Promise.allSettled([
-      changeInquiry(db, id, actor, transition("NEW", "CONTACTED")),
-      changeInquiry(db, id, actor, transition("NEW", "SPAM"))
+      changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE")),
+      changeInquiry(db, id, actor, transition("INQUIRY", "SPAM"))
     ]);
     expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
     const failure = outcomes.find(result => result.status === "rejected") as PromiseRejectedResult;
     expect(failure.reason).toMatchObject({ status: 409, code: "inquiry_status_changed" });
     const history = await sql`select * from activity_log where entity_type = 'corporate_inquiry' and entity_id = ${id}`;
     expect(history).toHaveLength(1);
-    expect(history[0].changes.status.from).toBe("NEW");
+    expect(history[0].changes.status.from).toBe("INQUIRY");
     expect(history[0].changes.actor.to).toEqual({ id: actor.id, name: actor.name, email: actor.email });
   });
 
@@ -409,23 +422,22 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const { id } = await savedInquiry();
     await sql`alter table activity_log add constraint corporate_test_reject_audit check (entity_type <> 'corporate_inquiry') not valid`;
     try {
-      await expect(changeInquiry(db, id, actor, transition("NEW", "CONTACTED"))).rejects.toSatisfy(error => code(error) === "23514");
+      await expect(changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"))).rejects.toSatisfy(error => code(error) === "23514");
       const [row] = await sql`select status, contacted_at from corporate_inquiry where id = ${id}`;
-      expect(row.status).toBe("NEW");
+      expect(row.status).toBe("INQUIRY");
       expect(row.contacted_at).toBeNull();
     } finally { await sql`alter table activity_log drop constraint corporate_test_reject_audit`; }
   });
 
   it("returns submitted dates, lifecycle and safe history/mail metadata without keys or message payloads", async () => {
     const { id } = await savedInquiry();
-    await changeInquiry(db, id, actor, transition("NEW", "CONTACTED"));
-    await changeInquiry(db, id, actor, transition("CONTACTED", "PROPOSAL_SENT", { estimatedValueCentavos: 0 }));
-    await changeInquiry(db, id, actor, transition("PROPOSAL_SENT", "LOST", { lostReason: "Timing did not work" }));
+    await changeInquiry(db, id, actor, transition("INQUIRY", "TENTATIVE"));
+    await changeInquiry(db, id, actor, transition("TENTATIVE", "LOST", { lostReason: "Timing did not work" }));
     const detail = await inquiryDetail(db, id, inquiryPageSchema.parse({ limit: 2 }));
     expect(detail).toMatchObject({ status: "LOST", estimatedValueCentavos: 0, lostReason: "Timing did not work",
       targetDateFrom: "2027-01-12", targetDateTo: "2027-01-14" });
-    expect(detail.contactedAt).toBeInstanceOf(Date);
-    expect(detail.proposalSentAt).toBeInstanceOf(Date);
+    expect(detail.contactedAt).toBeNull();
+    expect(detail.proposalSentAt).toBeNull();
     expect(detail.closedAt).toBeInstanceOf(Date);
     expect(detail.history).toHaveLength(2);
     expect(detail.historyHasMore).toBe(true);
@@ -435,7 +447,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       expect(job).not.toHaveProperty("payload");
       expect(job).not.toHaveProperty("providerId");
     }
-    await expect(changeInquiry(db, id, actor, transition("LOST", "CONTACTED"))).rejects.toMatchObject({ code: "invalid_inquiry_transition" });
+    await expect(changeInquiry(db, id, actor, transition("LOST", "TENTATIVE"))).rejects.toMatchObject({ code: "invalid_inquiry_transition" });
   });
 
   it("requires a currently verified Google account and an environment assignment", async () => {
@@ -487,11 +499,11 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     CORPORATE_EMAIL_FROM: deliveryConfig.EMAIL_FROM, CORPORATE_REPLY_TO: deliveryConfig.EMAIL_REPLY_TO,
     CORPORATE_PORTAL_URL: "https://portal.test" };
 
-  it("queues one N4 across overlapping scans, only for overdue NEW inquiries", async () => {
+  it("queues one N4 across overlapping scans, only for overdue inquiries", async () => {
     const overdue = await overdueInquiry();
     const upcoming = await savedInquiry(deliveryInput(), deliveryConfig);
     const closed = await overdueInquiry();
-    await changeInquiry(db, closed.id, actor, transition("NEW", "LOST", { lostReason: "Not a fit" }));
+    await changeInquiry(db, closed.id, actor, transition("INQUIRY", "LOST", { lostReason: "Not a fit" }));
     await Promise.all([queueOverdueInquiries(db, schedulerConfig), queueOverdueInquiries(db, schedulerConfig)]);
     await queueOverdueInquiries(db, schedulerConfig);
     const jobs = await sql`select * from crm_email_job where kind = 'corporate_overdue'
@@ -502,11 +514,19 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(jobs[0].payload.text).toContain(overdue.id);
   });
 
-  it.each(["CONTACTED", "LOST", "SPAM"])("suppresses unclaimed reminders after %s", async status => {
+  it("does not queue a reminder after a first reply while the inquiry remains open", async () => {
+    const inquiry = await overdueInquiry();
+    await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
+    await queueOverdueInquiries(db, schedulerConfig);
+    const jobs = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
+    expect(jobs).toHaveLength(0);
+  });
+
+  it.each(["TENTATIVE", "LOST", "SPAM"])("suppresses unclaimed reminders after %s", async status => {
     const inquiry = await overdueInquiry();
     await queueOverdueInquiries(db, schedulerConfig);
     const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
-    await changeInquiry(db, inquiry.id, actor, transition("NEW", status, status === "LOST" ? { lostReason: "Not a fit" } : {}));
+    await changeInquiry(db, inquiry.id, actor, transition("INQUIRY", status, status === "LOST" ? { lostReason: "Not a fit" } : {}));
     const capture = vi.fn<EmailTransport>(async () => ({ id: "captured" }));
     await sendEmailJob(db, job.id, "unused", capture);
     expect(capture).not.toHaveBeenCalled();
@@ -520,7 +540,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
       await sql`update crm_email_job set state = 'sending', attempt_count = 1, first_attempt_at = now() - interval '1 hour',
         last_attempt_at = now() - interval '1 hour', lease_expires_at = now() - interval '1 minute' where id = ${job.id}`;
-      if (changed === "contacted") await changeInquiry(db, inquiry.id, actor, transition("NEW", "CONTACTED"));
+      if (changed === "contacted") await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
       else await sql`update corporate_inquiry set sla_due_at = now() + interval '1 day' where id = ${inquiry.id}`;
       const capture = vi.fn<EmailTransport>(async () => ({ id: "captured" }));
       await sendEmailJob(db, job.id, "unused", capture);
@@ -534,7 +554,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     await queueOverdueInquiries(db, schedulerConfig);
     const [job] = await sql`select id from crm_email_job where corporate_inquiry_id = ${inquiry.id} and kind = 'corporate_overdue'`;
     await sendEmailJob(db, job.id, "unused", async () => {
-      await changeInquiry(db, inquiry.id, actor, transition("NEW", "CONTACTED"));
+      await recordInquiryMilestone(db, inquiry.id, actor, { expectedStatus: "INQUIRY", milestone: "first_reply" });
       return { id: "captured-in-flight" };
     });
     expect((await sql`select state, provider_id from crm_email_job where id = ${job.id}`)[0])

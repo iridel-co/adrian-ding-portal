@@ -72,21 +72,32 @@ export const inquiryListSchema = inquiryPageSchema.extend({
 
 export const inquiryTransitionSchema = z.strictObject({
   expectedStatus: z.enum(corporateInquiryStatus.enumValues),
-  status: z.enum(corporateInquiryStatus.enumValues).exclude(["NEW"]),
-  estimatedValueCentavos: z.number().int().min(0).max(2147483647).optional(),
+  status: z.enum(corporateInquiryStatus.enumValues).exclude(["INQUIRY"]),
   lostReason: z.string().trim().min(1).max(2000).optional()
 }).superRefine((input, context) => {
-  if (input.status === "PROPOSAL_SENT" && input.estimatedValueCentavos === undefined) {
-    context.addIssue({ code: "custom", path: ["estimatedValueCentavos"], message: "Proposal value is required." });
-  }
-  if (input.status !== "PROPOSAL_SENT" && input.estimatedValueCentavos !== undefined) {
-    context.addIssue({ code: "custom", path: ["estimatedValueCentavos"], message: "Record value when sending a proposal." });
+  if (input.status === input.expectedStatus) {
+    context.addIssue({ code: "custom", path: ["status"], message: "Choose a different status." });
   }
   if (input.status === "LOST" && !input.lostReason) {
     context.addIssue({ code: "custom", path: ["lostReason"], message: "Loss reason is required." });
   }
   if (input.status !== "LOST" && input.lostReason !== undefined) {
     context.addIssue({ code: "custom", path: ["lostReason"], message: "A loss reason applies only to lost inquiries." });
+  }
+});
+
+// Reply and proposal milestones are recorded independently from the sales stage.
+// A first reply does not imply that an inquiry is already in negotiation.
+export const inquiryMilestoneSchema = z.strictObject({
+  expectedStatus: z.enum(corporateInquiryStatus.enumValues),
+  milestone: z.enum(["first_reply", "proposal_sent"]),
+  estimatedValueCentavos: z.number().int().min(0).max(2147483647).optional()
+}).superRefine((input, context) => {
+  if (input.milestone === "proposal_sent" && input.estimatedValueCentavos === undefined) {
+    context.addIssue({ code: "custom", path: ["estimatedValueCentavos"], message: "Proposal value is required." });
+  }
+  if (input.milestone === "first_reply" && input.estimatedValueCentavos !== undefined) {
+    context.addIssue({ code: "custom", path: ["estimatedValueCentavos"], message: "A first reply does not have a proposal value." });
   }
 });
 

@@ -3,7 +3,7 @@ import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from ".
 
 describe("Staff inquiry inputs", () => {
   it("accepts All, Non-spam and every lifecycle state with bounded pagination", () => {
-    for (const status of ["all", "non-spam", "NEW", "CONTACTED", "PROPOSAL_SENT", "WON", "LOST", "SPAM"]) {
+    for (const status of ["all", "non-spam", "INQUIRY", "TENTATIVE", "DEFINITE", "LOST", "SPAM"]) {
       expect(inquiryListSchema.parse({ status }).status).toBe(status);
     }
     expect(inquiryListSchema.parse({ search: " Sample " })).toMatchObject({ search: "Sample", limit: 50, offset: 0 });
@@ -14,7 +14,7 @@ describe("Staff inquiry inputs", () => {
     expect(inquiryListSchema.safeParse({ search: "a".repeat(201) }).success).toBe(false);
   });
   it("requires the expected status and rejects unauthorized extra mutation fields", () => {
-    expect(inquiryTransitionSchema.safeParse({ status: "CONTACTED" }).success).toBe(false);
-    expect(inquiryTransitionSchema.safeParse({ status: "CONTACTED", expectedStatus: "NEW", contactedAt: "invented" }).success).toBe(false);
+    expect(inquiryTransitionSchema.safeParse({ status: "TENTATIVE" }).success).toBe(false);
+    expect(inquiryTransitionSchema.safeParse({ status: "TENTATIVE", expectedStatus: "INQUIRY", contactedAt: "invented" }).success).toBe(false);
   });
 });

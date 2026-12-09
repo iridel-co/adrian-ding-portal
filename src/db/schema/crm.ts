@@ -9,7 +9,7 @@ import { paymentMethod } from "./payments";
 import { workshopSession } from "./workshops";
 
 export const corporateInquiryStatus = pgEnum("corporate_inquiry_status", [
-  "NEW", "CONTACTED", "PROPOSAL_SENT", "WON", "LOST", "SPAM"
+  "INQUIRY", "TENTATIVE", "DEFINITE", "LOST", "SPAM"
 ]);
 export const crmEmailKind = pgEnum("crm_email_kind", CrmEmailKind);
 // "sent" means accepted by the provider, not delivered to the recipient's inbox.
@@ -58,7 +58,7 @@ export const corporateInquiry = pgTable("corporate_inquiry", {
   venue: text("venue").notNull(),
   context: text("context"),
   alsoInterested: stringList("also_interested"),
-  status: corporateInquiryStatus("status").default("NEW").notNull(),
+  status: corporateInquiryStatus("status").default("INQUIRY").notNull(),
   slaDueAt: timestamp("sla_due_at", { withTimezone: true }).notNull(),
   contactedAt: timestamp("contacted_at", { withTimezone: true }),
   proposalSentAt: timestamp("proposal_sent_at", { withTimezone: true }),
@@ -68,7 +68,7 @@ export const corporateInquiry = pgTable("corporate_inquiry", {
 }, (table) => [
   index("corporate_inquiry_created_idx").on(table.createdAt, table.id),
   index("corporate_inquiry_status_created_idx").on(table.status, table.createdAt, table.id),
-  index("corporate_inquiry_overdue_idx").on(table.slaDueAt, table.id).where(sql`${table.status} = 'NEW'`),
+  index("corporate_inquiry_overdue_idx").on(table.slaDueAt, table.id).where(sql`${table.status} = 'INQUIRY'`),
   check("corporate_inquiry_email_normalized", sql`${table.email} = lower(btrim(${table.email})) AND ${table.email} <> ''`),
   check("corporate_inquiry_payload_hash_sha256", sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`),
   check("corporate_inquiry_programs_array", sql`jsonb_typeof(${table.alsoInterested}) = 'array'`),
@@ -81,14 +81,8 @@ export const corporateInquiry = pgTable("corporate_inquiry", {
   check("corporate_inquiry_value_non_negative", sql`${table.estimatedValueCentavos} >= 0`),
   check("corporate_inquiry_deadline_after_creation", sql`${table.slaDueAt} > ${table.createdAt}`),
   check("corporate_inquiry_lifecycle_consistent", sql`
-    (${table.status} IN ('NEW', 'SPAM') AND ${table.contactedAt} IS NULL AND ${table.proposalSentAt} IS NULL
-      AND ${table.closedAt} IS NULL AND ${table.lostReason} IS NULL)
-    OR (${table.status} = 'CONTACTED' AND ${table.contactedAt} IS NOT NULL AND ${table.proposalSentAt} IS NULL
-      AND ${table.closedAt} IS NULL AND ${table.lostReason} IS NULL)
-    OR (${table.status} = 'PROPOSAL_SENT' AND ${table.contactedAt} IS NOT NULL AND ${table.proposalSentAt} IS NOT NULL
-      AND ${table.estimatedValueCentavos} IS NOT NULL AND ${table.closedAt} IS NULL AND ${table.lostReason} IS NULL)
-    OR (${table.status} = 'WON' AND ${table.contactedAt} IS NOT NULL AND ${table.proposalSentAt} IS NOT NULL
-      AND ${table.estimatedValueCentavos} IS NOT NULL AND ${table.closedAt} IS NOT NULL AND ${table.lostReason} IS NULL)
+    (${table.status} IN ('INQUIRY', 'TENTATIVE', 'SPAM') AND ${table.closedAt} IS NULL AND ${table.lostReason} IS NULL)
+    OR (${table.status} = 'DEFINITE' AND ${table.closedAt} IS NOT NULL AND ${table.lostReason} IS NULL)
     OR (${table.status} = 'LOST' AND ${table.closedAt} IS NOT NULL AND ${table.lostReason} IS NOT NULL
       AND btrim(${table.lostReason}) <> ''
       AND (${table.proposalSentAt} IS NULL OR (${table.contactedAt} IS NOT NULL AND ${table.estimatedValueCentavos} IS NOT NULL)))
