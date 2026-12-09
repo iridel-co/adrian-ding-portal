@@ -58,7 +58,7 @@ export function InquiryActions({ inquiry, draft, setDraft, compact = false }: {
   const choose = (action: Action) => {
     updateDraft({ selected: action, expectedStatus: inquiry.status, value: null, reason: "", validation: "" }); change.reset();
   };
-  return <div role="group" aria-label="Record progress" className={compact ? "flex items-center gap-0.5" : "flex items-center gap-2"}>
+  return <div role="group" aria-label="Record progress" className={compact ? "flex items-center gap-0.5" : "flex min-w-0 flex-wrap items-center gap-2"}>
     {[...(!inquiry.contactedAt ? ["first_reply" as const] : []),
       ...(!inquiry.proposalSentAt && !["DEFINITE", "LOST", "SPAM"].includes(inquiry.status) ? ["proposal_sent" as const] : [])].map(milestone => {
       const Icon = MILESTONE_ICONS[milestone];
