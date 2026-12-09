@@ -2,13 +2,14 @@
 
 Date: December 8, 2026
 
-Status (December 9): slice 1 is committed on `feat/crm-inquiry-stages` after
-Bryan's successful manual test. Slice 2 is committed; Admin contact browser checks
-passed, while database integration, Staff-role acceptance and Ced's public form
-integration remain outstanding. Slice 3 is implemented locally with one primary
-plus up to two active/shown alternatives. Its migration, database integration
-suite and browser acceptance are blocked by local database network access in this
-execution sandbox. Nothing in this status establishes hosted deployment.
+Status (December 9): all three slices are implemented and committed on
+`feat/crm-inquiry-stages`. Local migrations applied successfully during PR
+preparation. Typecheck, 494 unit tests and build pass; the isolated database suite
+passes 93 of 94 tests, with one previously documented Turnstile-bypass assertion
+failure. Admin contact browser checks passed, and PR screenshots cover inquiry
+and payment screens plus email rendering. Staff-role browser acceptance, Ced's
+public-form integration and real staging email delivery remain outstanding.
+Nothing in this status establishes hosted deployment.
 
 Slice 2 decisions approved by Bryan on December 9: version 2 requests with
 optional name/email/phone, required programme selections and duration; retain
@@ -361,3 +362,14 @@ Postgres is running, but this sandbox rejects its TCP connection with EPERM.
 Database integration coverage and payment-account browser acceptance remain
 outstanding. Admin contact checks for slice 2 passed; Staff browser checks and
 Ced's integrated public form remain outstanding.
+
+### PR preparation update
+
+The initial database network blocker was resolved later on December 9. Local
+migrations applied successfully. Database integration now passes 93/94 cases;
+the one remaining failure expects Turnstile calls despite the existing hard-coded
+bypass (also documented in PR #18). Newly added payment cases pass. Typecheck,
+494 unit tests and build pass. Screenshot fixtures were removed and the prior
+payment selection was restored and verified. See the newer verification notes
+in `docs/crm/INQUIRY-V2.md` and `docs/crm/PAYMENT-ACCOUNTS.md`; earlier blocker
+notes above describe the initial attempts rather than current verification.

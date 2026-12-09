@@ -129,3 +129,15 @@ Typecheck and 488 unit tests passed. The 88 database integration tests could not
 run in this session because sandbox networking rejects local Postgres connections
 (EPERM at 127.0.0.1:55432); they remain unverified. Public form integration and
 Staff-role browser acceptance remain outstanding.
+
+### PR preparation verification — December 9
+
+Local database connectivity was restored later in the session. Migrations applied
+successfully. After correcting the v2 request fixture to omit a normalized null
+date and updating lifecycle/history expectations for independent milestones,
+93 of 94 isolated PostgreSQL tests pass. The remaining failure is the previously
+documented registration HTTP test expecting seven Turnstile verification calls
+while the existing hard-coded bypass makes zero; bot verification was not changed.
+Typecheck, 494 unit tests and production build pass. PR screenshots use synthetic
+local records; temporary inquiries/media/accounts were removed and the prior
+payment selection was restored and verified. No real emails were sent.

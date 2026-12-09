@@ -90,10 +90,18 @@ email previews for one/two/three destinations and long account names, plus the
 normal individual registration and Paid acknowledgment. Use controlled recipients
 for any real staging send.
 
-Local execution limitation: Postgres TCP access is rejected with EPERM in this
-sandbox. Migration and the database suite were attempted but could not connect.
-Payment-account browser acceptance is therefore pending. Typecheck, 494 unit
-tests, and the production build passed; 94 database tests remain unverified. This is not a hosted deployment.
+PR preparation verification: local database connectivity was restored and
+migrations applied successfully. Typecheck, 494 unit tests, and production build
+pass. The isolated database suite passes 93 of 94 tests, including all new payment
+selection/snapshot cases. Its remaining failure is the previously documented
+registration HTTP test expecting seven Turnstile verification calls while the
+existing hard-coded bypass makes zero. Bot verification is unchanged.
+
+Browser screenshots show the primary/two-alternative states, primary confirmation,
+and rendered one-/three-account emails using synthetic local fixtures and a
+non-payable placeholder QR. Full Staff-role browser acceptance and real staging
+delivery remain release checks. Fixtures were removed and the prior payment
+selection was restored and verified. This is not a hosted deployment.
 
 ## Rollback
 
