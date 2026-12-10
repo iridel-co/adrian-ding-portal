@@ -34,6 +34,7 @@ export const workshop = pgTable(
     format: text("format").default("").notNull(),
     heroMediaId: uuid("hero_media_id").references(() => media.id, { onDelete: "restrict" }),
     primerVideoUrl: text("primer_video_url"),
+    // Unused: no screen, email or API reads or writes it.
     primerBlurb: text("primer_blurb").default("").notNull(),
     defaultVenueName: text("default_venue_name").default("").notNull(),
     defaultCity: text("default_city").default("").notNull(),

@@ -56,6 +56,7 @@ export const siteProfile = pgTable(
     phone: text("phone").default("").notNull(),
     footerTopics: stringList("footer_topics"),
     corporatePrimerVideoUrl: text("corporate_primer_video_url"),
+    // Unused: no screen, email or API reads or writes it.
     corporatePrimerBlurb: text("corporate_primer_blurb").default("").notNull(),
     socialLinks: jsonb("social_links").$type<SocialLink[]>().default([]).notNull(),
     stats: jsonb("stats").$type<ProfileStat[]>().default([]).notNull(),
