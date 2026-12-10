@@ -39,7 +39,9 @@ it("acknowledges the verified amount with reference and schedule, escapes HTML a
   expect(payload.html).toContain("&lt;script&gt;customer&lt;/script&gt;");
   expect(payload.html).not.toContain("<script>");
   expect(payload.attachments).toBeUndefined();
-  expect(payload.text).not.toMatch(/pay to|payment proof|refund|48.hour|expir|waiting list/i);
+  expect(payload.text).not.toMatch(/pay to|payment proof|48.hour|expir|waiting list/i);
+  for (const content of [payload.text, payload.html])
+    expect(content).toContain("Please note that all payments are non-refundable.");
   expect(registrationMessageHasPlaceholders(payload)).toBe(false);
 });
 
@@ -69,6 +71,7 @@ it("renders the website theme with actionable payment details and the unchanged 
   for (const content of [message.html, message.text]) {
     expect(content).toContain("Your workshop registration is saved and your seat is reserved.");
     expect(content).toContain("Payment is still pending.");
+    expect(content).toContain("Please note that all payments are non-refundable.");
     expect(content).toContain("Please complete payment within 48 hours of registering.");
     expect(content).toContain("our staff will cancel your registration and release your seat.");
     expect(content).not.toMatch(/reminder|automatically|24 hours/i);
