@@ -1,4 +1,4 @@
-import { workshopSort, registrantSort, sortDirection } from "./sorting";
+import { groupRegistrantSort, workshopSort, registrantSort, sortDirection } from "./sorting";
 import { z } from "zod";
 import { paymentMethod, sessionStatus } from "@/db/schema";
 import { inquiryPageSchema as pageSchema } from "./schemas";
@@ -17,7 +17,15 @@ export const registrationListSchema = pageSchema.extend({
   search: z.string().trim().max(200).default("")
 });
 
+export const groupRegistrationListSchema = pageSchema.extend({
+  sort: groupRegistrantSort, direction: sortDirection,
+  workshopSessionId: z.uuid(),
+  filter: z.enum(["active", "unpaid", "paid", "all"]).default("active"),
+  search: z.string().trim().max(200).default("")
+});
+
 export const registrationDetailSchema = pageSchema.extend({ id: z.uuid() });
+export const groupRegistrationDetailSchema = z.strictObject({ id: z.uuid() });
 
 export enum RegistrationAction {
   MarkPaid = "mark_paid",

@@ -31,6 +31,7 @@ import { acceptRegistration as saveRegistrationIntake } from "./registration-ser
 import { registrationSchema } from "./schemas";
 import { acceptGroupRegistration } from "./group-registration-service";
 import { groupRegistrationContractSchema } from "./registration-pricing";
+import { groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
@@ -40,7 +41,7 @@ import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, re
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 import { changeRegistration as saveRegistrationChange, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
-import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
+import { RegistrationAction, groupRegistrationListSchema, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 import { authorizePortalUser, type PortalActor } from "@/lib/access";
 import { getCrmContactSettings, readCrmContactOverrides, saveCrmContactSettings } from "./contact-settings";
 import { activatePaymentAccount, archivePaymentAccount, createPaymentAccount, deactivatePaymentAccount,
@@ -850,6 +851,21 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
     await expect(acceptGroupRegistration(db, fixture.answers, randomUUID(), now))
       .rejects.toMatchObject({ code: "registration_already_exists" });
+  });
+
+  it("lists group bookings and returns the ordered participant detail for staff", async () => {
+    const fixture = await groupIntakeFixture();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    const [booking] = await sql`select id from registration_booking where reference = ${accepted.response.reference!}`;
+    const list = await listGroupRegistrations(db, groupRegistrationListSchema.parse({
+      workshopSessionId: fixture.sessions[0], filter: "active", search: "Synthetic Point Person", limit: 20
+    }));
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ id: booking.id, reference: accepted.response.reference, participantCount: 3, isPaid: false });
+    const detail = await groupRegistrationDetail(db, booking.id);
+    expect(detail.participants.map(participant => participant.position)).toEqual([0, 1, 2]);
+    expect(detail.participantCount).toBe(detail.participants.length);
+    expect(detail.totalPriceCentavos).toBe(30000);
   });
 
   it("keeps concurrent fresh-key duplicates and their replays private even at capacity", async () => {

@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { z } from "zod";
-import { $getRegistration, $getRegistrationSession, $listRegistrations, $listRegistrationSessions } from "./functions";
-import type { registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
+import { $getGroupRegistration, $getRegistration, $getRegistrationSession, $listGroupRegistrations, $listRegistrations, $listRegistrationSessions } from "./functions";
+import type { groupRegistrationListSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 
 export const registrationQueryKey = ["workshop-registrations"] as const;
 export const registrationSessionsQueryOptions = (input: z.input<typeof registrationSessionListSchema>) => queryOptions({
@@ -21,8 +21,20 @@ export const registrationsQueryOptions = (input: z.input<typeof registrationList
   retry: false, staleTime: 0, gcTime: 0, refetchInterval: 60000
 });
 
+export const groupRegistrationsQueryOptions = (input: z.input<typeof groupRegistrationListSchema>) => queryOptions({
+  queryKey: [...registrationQueryKey, "groups", input],
+  queryFn: ({ signal }) => $listGroupRegistrations({ data: input, signal }),
+  retry: false, staleTime: 0, gcTime: 0, refetchInterval: 60000
+});
+
 export const registrationQueryOptions = (id: string, offset = 0) => queryOptions({
   queryKey: [...registrationQueryKey, "detail", id, offset],
   queryFn: ({ signal }) => $getRegistration({ data: { id, offset, limit: 20 }, signal }),
+  retry: false, staleTime: 0, gcTime: 0, refetchInterval: 60000
+});
+
+export const groupRegistrationQueryOptions = (id: string) => queryOptions({
+  queryKey: [...registrationQueryKey, "group-detail", id],
+  queryFn: ({ signal }) => $getGroupRegistration({ data: { id }, signal }),
   retry: false, staleTime: 0, gcTime: 0, refetchInterval: 60000
 });

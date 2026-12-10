@@ -11,9 +11,10 @@ import { inquiryContactEditSchema, inquiryContactSchema, inquiryListSchema, inqu
 import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationEmailRetrySchema, registrationListSchema,
-  registrationSessionListSchema } from "./registration-staff-schemas";
+  registrationSessionListSchema, groupRegistrationDetailSchema, groupRegistrationListSchema } from "./registration-staff-schemas";
 import { changeRegistration, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
+import { groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
 
 async function staffAction<T>(action: () => Promise<T>) {
   try { return await action(); }
@@ -66,8 +67,14 @@ export const $getRegistrationSession = createServerFn({ method: "GET" }).middlew
 export const $listRegistrations = createServerFn({ method: "GET" }).middleware([staffMiddleware])
   .validator(registrationListSchema).handler(({ data }) => staffAction(() => listRegistrations(getDb(), data)));
 
+export const $listGroupRegistrations = createServerFn({ method: "GET" }).middleware([staffMiddleware])
+  .validator(groupRegistrationListSchema).handler(({ data }) => staffAction(() => listGroupRegistrations(getDb(), data)));
+
 export const $getRegistration = createServerFn({ method: "GET" }).middleware([staffMiddleware])
   .validator(registrationDetailSchema).handler(({ data }) => staffAction(() => registrationDetail(getDb(), data.id, data)));
+
+export const $getGroupRegistration = createServerFn({ method: "GET" }).middleware([staffMiddleware])
+  .validator(groupRegistrationDetailSchema).handler(({ data }) => staffAction(() => groupRegistrationDetail(getDb(), data.id)));
 
 export const $changeRegistration = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(registrationActionSchema).handler(({ data, context }) => staffAction(async () => {
