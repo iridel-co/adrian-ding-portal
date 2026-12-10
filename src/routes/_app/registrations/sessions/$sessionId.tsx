@@ -27,10 +27,10 @@ import { RegistrationStatus } from "@/components/crm/registration-status";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, tableRowLinkClass } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { $getRegistrationSession, $listRegistrations } from "@/features/crm/functions";
+import type { $getRegistrationSession, $listGroupRegistrations, $listRegistrations } from "@/features/crm/functions";
 import { formatCrmTime, isCrmAccessError } from "@/features/crm/presentation";
 import { registrationErrorMessage } from "@/features/crm/registration-presentation";
-import { registrationSessionQueryOptions, registrationsQueryOptions } from "@/features/crm/registration-queries";
+import { groupRegistrationsQueryOptions, registrationSessionQueryOptions, registrationsQueryOptions } from "@/features/crm/registration-queries";
 import { registrationWorkspaceSearchSchema as searchSchema } from "@/features/crm/registration-navigation";
 import { formatDateRange, formatMonthDay, formatTimeRange } from "@/features/shared/format";
 import { formatPesos } from "@/features/shared/money";
@@ -68,14 +68,21 @@ function RegistrationWorkspace() {
   const registrations = useQuery({ ...registrationsQueryOptions({ workshopSessionId: sessionId,
     filter: search.filter, search: search.search, sort: search.sort, direction: search.direction,
     offset: search.offset, limit: search.limit }), enabled: !overview && !!summary.data && !summary.isError });
-  const refresh = () => { void summary.refetch(); if (!overview) void registrations.refetch(); };
+  const groupRegistrations = useQuery({ ...groupRegistrationsQueryOptions({ workshopSessionId: sessionId,
+    filter: search.filter === "cancelled" ? "all" : search.filter, search: search.search, sort: "createdAt", direction: "desc", offset: 0, limit: 100 }),
+    enabled: !overview && !!summary.data && !summary.isError });
+  const refresh = () => { void summary.refetch(); if (!overview) { void registrations.refetch(); void groupRegistrations.refetch(); } };
   const run = summary.data;
-  const accessError = [summary.error, registrations.error].find(isCrmAccessError);
+  const accessError = [summary.error, registrations.error, groupRegistrations.error].find(isCrmAccessError);
   const error = accessError || summary.error;
   const listState = <CrmReadState pending={registrations.isPending} error={registrations.error}
     retry={() => void registrations.refetch()} loadingMessage="Loading registrations…"
     accessTitle="Registration access unavailable" errorMessage={registrationErrorMessage}
     skeleton={<TableSkeleton columns={[{ label: "" }, ...registrantColumns.map(([, label]) => ({ label })), { label: "Actions" }]} />} />;
+  const groupListState = <CrmReadState pending={groupRegistrations.isPending} error={groupRegistrations.error}
+    retry={() => void groupRegistrations.refetch()} loadingMessage="Loading group bookings…"
+    accessTitle="Registration access unavailable" errorMessage={registrationErrorMessage}
+    skeleton={<TableSkeleton columns={[{ label: "Point person" }, { label: "Participants" }, { label: "Status" }, { label: "Total" }, { label: "Submitted" }]} />} />;
   const rows = !registrations.isError && registrations.data && (registrations.data.items.length
     ? <RegistrationRows key={`${sessionId}-${search.filter}-${search.search}-${search.offset}-${search.limit}-${search.sort}-${search.direction}`} items={registrations.data.items} search={search} />
     : <EmptyState icon={Users}>No registrations match these filters.</EmptyState>);
@@ -135,6 +142,12 @@ function RegistrationWorkspace() {
               hasMore={registrations.data.hasMore} fetching={registrations.isFetching}
               onChange={page => void navigate({ search: { ...search, ...page } })} />
           </TableCard>}
+          {groupListState}
+          {!groupRegistrations.isError && groupRegistrations.data && <section className="space-y-3" aria-labelledby="group-bookings-heading">
+            <div><h2 id="group-bookings-heading" className="text-xl font-medium">Group bookings</h2>
+              <p className="text-sm text-muted-foreground">Point-person submissions reserve one seat per participant. Payment actions will be added in the group payment slice.</p></div>
+            <TableCard><GroupBookingRows items={groupRegistrations.data.items} /></TableCard>
+          </section>}
         </TabsContent>}
       </Tabs>
     </>}
@@ -211,6 +224,27 @@ function DetailsCard({ run }: { run: Run }) {
 }
 
 type RegistrationRow = Awaited<ReturnType<typeof $listRegistrations>>["items"][number];
+type GroupBookingRow = Awaited<ReturnType<typeof $listGroupRegistrations>>["items"][number];
+
+function GroupBookingRows({ items }: { items: GroupBookingRow[] }) {
+  return <Table>
+    <TableHeader><TableRow>
+      <TableHead>Point person</TableHead><TableHead>Participants</TableHead><TableHead>Status</TableHead>
+      <TableHead>Total</TableHead><TableHead>Submitted</TableHead>
+    </TableRow></TableHeader>
+    <TableBody>{items.length === 0 ? <TableRow><TableCell colSpan={5}><EmptyState icon={Users}>No group bookings match these filters.</EmptyState></TableCell></TableRow> : items.map(item =>
+      <TableRow key={item.id}>
+        <TableCell className="whitespace-normal"><Link to="/registrations/groups/$id" params={{ id: item.id }} className={tableRowLinkClass}>{item.pointPerson}</Link>
+          <p className="mt-0.5 break-all text-muted-foreground">{item.pointPersonEmail}</p><p className="text-xs text-muted-foreground">{item.reference}</p></TableCell>
+        <TableCell className="tabular-nums">{item.participantCount}</TableCell>
+        <TableCell><RegistrationStatus isPaid={item.isPaid} cancelledAt={null} /></TableCell>
+        <TableCell className="tabular-nums"><div className="flex flex-wrap items-center gap-1.5">{formatPesos(item.totalPriceCentavos)}{item.priceRate === "early_bird" && <StatusBadge display={EARLY_BIRD_DISPLAY} />}</div></TableCell>
+        <TableCell className="text-muted-foreground">{formatCrmTime(item.createdAt)}</TableCell>
+      </TableRow>
+    )}</TableBody>
+  </Table>;
+}
+
 function RegistrationRows({ items, search }: { items: RegistrationRow[]; search: z.output<typeof searchSchema> }) {
   const navigate = Route.useNavigate();
   const table = useRef<HTMLDivElement>(null);
