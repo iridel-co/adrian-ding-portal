@@ -31,7 +31,7 @@ import { acceptRegistration as saveRegistrationIntake } from "./registration-ser
 import { registrationSchema } from "./schemas";
 import { acceptGroupRegistration } from "./group-registration-service";
 import { groupRegistrationContractSchema } from "./registration-pricing";
-import { groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
+import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
@@ -41,7 +41,7 @@ import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, re
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 import { changeRegistration as saveRegistrationChange, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
-import { RegistrationAction, groupRegistrationListSchema, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
+import { RegistrationAction, groupRegistrationActionSchema, groupRegistrationListSchema, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 import { authorizePortalUser, type PortalActor } from "@/lib/access";
 import { getCrmContactSettings, readCrmContactOverrides, saveCrmContactSettings } from "./contact-settings";
 import { activatePaymentAccount, archivePaymentAccount, createPaymentAccount, deactivatePaymentAccount,
@@ -181,7 +181,9 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
           .toEqual({ is_active: true, is_primary: true });
       } else if (index === 2) {
         expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY", programs: null, duration: null });
-        expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
+        expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({
+          ...savedJob, registration_id: null, registration_booking_id: null
+        });
         expect((await raw`select * from crm_submission_key where key = ${sentinelKey}`)[0])
           .toMatchObject({ corporate_inquiry_id: savedInquiry!.id, registration_id: null, payload_hash: "a".repeat(64) });
       } else { sql = raw; db = database; }
@@ -829,6 +831,67 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(await acceptGroupRegistration(db, fixture.answers, key, now)).toEqual(accepted);
     await expect(acceptGroupRegistration(db, { ...fixture.answers, pointPerson: { ...fixture.answers.pointPerson, occupation: "Changed" } }, key, now))
       .rejects.toMatchObject({ code: "idempotency_key_mismatch" });
+  });
+
+  it("queues one point-person payment email for a group booking and keeps replays side-effect free", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now);
+    expect(accepted.jobs).toHaveLength(1);
+    const [job] = await sql`select * from crm_email_job where id = ${accepted.jobs[0]}`;
+    expect(job.registration_booking_id).toBeTruthy();
+    expect(job.registration_id).toBeNull();
+    expect(job.kind).toBe("payment_instructions");
+    expect(job.payload.to).toEqual([fixture.answers.pointPerson.email]);
+    expect(job.payload.text).toContain("3 seats are reserved");
+    expect(job.payload.text).toContain("Synthetic Participant One");
+    expect(job.payload.text).toContain("1234567890");
+    expect(job.payload.attachments).toHaveLength(1);
+    expect(await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now))
+      .toEqual({ response: accepted.response, jobs: [] });
+    expect((await sql`select count(*)::int as total from crm_email_job where registration_booking_id = ${job.registration_booking_id}`)[0].total).toBe(1);
+  });
+
+  it("marks a group booking paid in one bulk action and queues a point-person acknowledgment", async () => {
+    const fixture = await groupIntakeFixture();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), registrationConfig, now);
+    const [booking] = await sql`select * from registration_booking where reference = ${accepted.response.reference!}`;
+    const input = groupRegistrationActionSchema.parse({
+      id: booking.id,
+      action: RegistrationAction.MarkPaid,
+      expectedIsPaid: false,
+      expectedUpdatedAt: booking.updated_at.toISOString(),
+      paymentMethod: "bank",
+      paidAmountCentavos: booking.total_price_centavos,
+      payerName: "Synthetic Point Person",
+      providerTransactionReference: "group-bank-transfer"
+    });
+    const changed = await changeGroupRegistration(db, actor, input, registrationConfig);
+    expect(changed).toMatchObject({ changed: true, isPaid: true, jobs: [expect.any(String)] });
+    const [paid] = await sql`select * from registration_booking where id = ${booking.id}`;
+    expect(paid).toMatchObject({ is_paid: true, payment_method: "bank", paid_amount_centavos: booking.total_price_centavos,
+      payer_name: "Synthetic Point Person", provider_transaction_reference: "group-bank-transfer", verified_by: actor.id });
+    expect(paid.verified_at).toBeInstanceOf(Date);
+    expect((await sql`select kind, state, last_error_code from crm_email_job where registration_booking_id = ${booking.id}`))
+      .toEqual(expect.arrayContaining([
+        { kind: "payment_instructions", state: "skipped", last_error_code: "payment_instructions_obsolete" },
+        { kind: "payment_acknowledgment", state: "pending", last_error_code: null }
+      ]));
+
+    const capture = vi.fn<EmailTransport>(async payload => {
+      expect(payload.to).toEqual([fixture.answers.pointPerson.email]);
+      expect(payload.text).toContain("bulk payment");
+      expect(payload.text).toContain("Synthetic Participant Two");
+      return { id: "group-acknowledged" };
+    });
+    await sendEmailJob(db, changed.jobs[0], "unused", capture);
+    expect(capture).toHaveBeenCalledOnce();
+    expect((await sql`select state from crm_email_job where id = ${changed.jobs[0]}`)[0].state).toBe("sent");
+
+    const stale = await changeGroupRegistration(db, actor, input, registrationConfig).catch(error => error);
+    expect(stale).toMatchObject({ status: 409, code: "registration_status_changed" });
+    expect((await sql`select state, last_error_code from crm_email_job where id = ${accepted.jobs[0]}`)[0])
+      .toMatchObject({ state: "skipped", last_error_code: "payment_instructions_obsolete" });
   });
 
   it("counts group participants with individual reservations when enforcing capacity", async () => {

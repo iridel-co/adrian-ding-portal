@@ -69,7 +69,8 @@ export const relations = defineRelations(
     },
     crmEmailJob: {
       corporateInquiry: r.one.corporateInquiry({ from: r.crmEmailJob.corporateInquiryId, to: r.corporateInquiry.id }),
-      registration: r.one.registration({ from: r.crmEmailJob.registrationId, to: r.registration.id })
+      registration: r.one.registration({ from: r.crmEmailJob.registrationId, to: r.registration.id }),
+      registrationBooking: r.one.registrationBooking({ from: r.crmEmailJob.registrationBookingId, to: r.registrationBooking.id })
     },
     registration: {
       workshopSession: r.one.workshopSession({ from: r.registration.workshopSessionId, to: r.workshopSession.id }),
@@ -79,6 +80,7 @@ export const relations = defineRelations(
     registrationBooking: {
       workshopSession: r.one.workshopSession({ from: r.registrationBooking.workshopSessionId, to: r.workshopSession.id }),
       participants: r.many.registrationParticipant({ from: r.registrationBooking.id, to: r.registrationParticipant.bookingId }),
+      emailJobs: r.many.crmEmailJob({ from: r.registrationBooking.id, to: r.crmEmailJob.registrationBookingId }),
       submissionKeys: r.many.crmSubmissionKey({ from: r.registrationBooking.id, to: r.crmSubmissionKey.registrationBookingId })
     },
     registrationParticipant: {

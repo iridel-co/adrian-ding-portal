@@ -43,4 +43,9 @@ export const registrationActionSchema = z.discriminatedUnion("action", [
   z.strictObject({ ...expected, action: z.literal(RegistrationAction.Cancel), expectedIsPaid: z.literal(false), reason })
 ]);
 
+export const groupRegistrationActionSchema = z.strictObject({ ...expected, action: z.literal(RegistrationAction.MarkPaid), expectedIsPaid: z.literal(false),
+  paymentMethod: z.enum(paymentMethod.enumValues), paidAmountCentavos: z.number().int().min(0).max(2147483647),
+  payerName: z.string().trim().min(1).max(200), providerTransactionReference: z.string().trim().min(1).max(200) });
+
 export const registrationEmailRetrySchema = z.strictObject({ registrationId: z.uuid(), jobId: z.uuid() });
+export const groupRegistrationEmailRetrySchema = z.strictObject({ registrationBookingId: z.uuid(), jobId: z.uuid() });

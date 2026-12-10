@@ -52,14 +52,17 @@ export async function handleRegistration(request: Request) {
     if (verification.TURNSTILE_SECRET_KEY) await verifyTurnstile(turnstileToken, verification.TURNSTILE_SECRET_KEY, origins, "workshop-registration");
     stage = "database";
     const db = getDb();
+    const config = getRegistrationMailConfig(await readCrmContactOverrides(db));
     if ("bookingType" in answers) {
       stage = "save";
-      const { response } = await acceptGroupRegistration(db, answers, key.data);
+      const { response, jobs } = await acceptGroupRegistration(db, answers, key.data, config);
+      stage = "email";
+      if (config.REGISTRATION_EMAIL_ENABLED) {
+        await Promise.allSettled(jobs.map(id => sendEmailJob(db, id, config.RESEND_API_KEY)));
+      }
       console.info(JSON.stringify({ event: "crm_intake_accepted", form: "group_registration", status: 202 }));
       return Response.json(response, { status: 202, headers });
     }
-    stage = "config";
-    const config = getRegistrationMailConfig(await readCrmContactOverrides(db));
     stage = "save";
     const { response, jobs } = await acceptRegistration(db, answers, key.data, config);
     stage = "email";

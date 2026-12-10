@@ -269,6 +269,7 @@ export const crmEmailJob = pgTable("crm_email_job", {
   id: uuid("id").primaryKey().defaultRandom(),
   corporateInquiryId: uuid("corporate_inquiry_id").references(() => corporateInquiry.id, { onDelete: "restrict" }),
   registrationId: uuid("registration_id").references(() => registration.id, { onDelete: "restrict" }),
+  registrationBookingId: uuid("registration_booking_id").references(() => registrationBooking.id, { onDelete: "restrict" }),
   kind: crmEmailKind("kind").notNull(),
   payload: jsonb("payload").$type<CrmEmailPayload>().notNull(),
   state: crmEmailState("state").default(CrmEmailState.Pending).notNull(),
@@ -283,10 +284,16 @@ export const crmEmailJob = pgTable("crm_email_job", {
 }, (table) => [
   uniqueIndex("crm_email_job_inquiry_kind_idx").on(table.corporateInquiryId, table.kind),
   uniqueIndex("crm_email_job_registration_kind_idx").on(table.registrationId, table.kind),
+  uniqueIndex("crm_email_job_booking_kind_idx").on(table.registrationBookingId, table.kind),
   check("crm_email_job_owner_kind", sql`
     (${table.registrationId} IS NOT NULL AND ${table.corporateInquiryId} IS NULL
+      AND ${table.registrationBookingId} IS NULL
+      AND ${table.kind}::text IN ('payment_instructions', 'payment_acknowledgment'))
+    OR (${table.registrationBookingId} IS NOT NULL AND ${table.corporateInquiryId} IS NULL
+      AND ${table.registrationId} IS NULL
       AND ${table.kind}::text IN ('payment_instructions', 'payment_acknowledgment'))
     OR (${table.corporateInquiryId} IS NOT NULL AND ${table.registrationId} IS NULL
+      AND ${table.registrationBookingId} IS NULL
       AND ${table.kind}::text IN ('corporate_acknowledgment', 'corporate_notification', 'corporate_overdue'))
   `),
   index("crm_email_job_corporate_recovery_idx").on(table.updatedAt, table.id)
