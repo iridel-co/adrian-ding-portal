@@ -1,4 +1,0 @@
-ALTER TABLE "crm_submission_key" ADD COLUMN "registration_booking_id" uuid;--> statement-breakpoint
-CREATE INDEX "crm_submission_key_booking_idx" ON "crm_submission_key" ("registration_booking_id");--> statement-breakpoint
-ALTER TABLE "crm_submission_key" ADD CONSTRAINT "crm_submission_key_TL8VYgjZL8m3_fkey" FOREIGN KEY ("registration_booking_id") REFERENCES "registration_booking"("id") ON DELETE RESTRICT;--> statement-breakpoint
-ALTER TABLE "crm_submission_key" DROP CONSTRAINT "crm_submission_key_one_owner", ADD CONSTRAINT "crm_submission_key_one_owner" CHECK (num_nonnulls("corporate_inquiry_id", "registration_id", "registration_booking_id") = 1);

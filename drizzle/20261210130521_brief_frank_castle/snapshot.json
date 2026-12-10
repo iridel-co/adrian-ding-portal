@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "a8aab0ce-c52c-4081-915e-4160286aa175",
+  "id": "58ba909a-73ad-41e5-a9de-21e8f4b77fb4",
   "prevIds": [
-    "16380659-3877-4736-b882-aaa24f59b06a"
+    "ef72990b-3f31-4964-a2d2-5e794057b656"
   ],
   "ddl": [
     {
@@ -3257,6 +3257,19 @@
       "table": "crm_email_job"
     },
     {
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "registration_booking_id",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "crm_email_job"
+    },
+    {
       "type": "crm_email_kind",
       "typeSchema": "public",
       "notNull": true,
@@ -4903,6 +4916,34 @@
       "nameExplicit": true,
       "columns": [
         {
+          "value": "registration_booking_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "crm_email_job_booking_kind_idx",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "crm_email_job"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
           "value": "updated_at",
           "isExpression": false,
           "asc": true,
@@ -5822,6 +5863,23 @@
     {
       "nameExplicit": false,
       "columns": [
+        "registration_booking_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "registration_booking",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "RESTRICT",
+      "name": "crm_email_job_D63owDXQmONf_fkey",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "crm_email_job"
+    },
+    {
+      "nameExplicit": false,
+      "columns": [
         "corporate_inquiry_id"
       ],
       "schemaTo": "public",
@@ -6570,7 +6628,7 @@
       "table": "corporate_inquiry"
     },
     {
-      "value": "\n    (\"registration_id\" IS NOT NULL AND \"corporate_inquiry_id\" IS NULL\n      AND \"kind\"::text IN ('payment_instructions', 'payment_acknowledgment'))\n    OR (\"corporate_inquiry_id\" IS NOT NULL AND \"registration_id\" IS NULL\n      AND \"kind\"::text IN ('corporate_acknowledgment', 'corporate_notification', 'corporate_overdue'))\n  ",
+      "value": "\n    (\"registration_id\" IS NOT NULL AND \"corporate_inquiry_id\" IS NULL\n      AND \"registration_booking_id\" IS NULL\n      AND \"kind\"::text IN ('payment_instructions', 'payment_acknowledgment'))\n    OR (\"registration_booking_id\" IS NOT NULL AND \"corporate_inquiry_id\" IS NULL\n      AND \"registration_id\" IS NULL\n      AND \"kind\"::text IN ('payment_instructions', 'payment_acknowledgment'))\n    OR (\"corporate_inquiry_id\" IS NOT NULL AND \"registration_id\" IS NULL\n      AND \"registration_booking_id\" IS NULL\n      AND \"kind\"::text IN ('corporate_acknowledgment', 'corporate_notification', 'corporate_overdue'))\n  ",
       "name": "crm_email_job_owner_kind",
       "entityType": "checks",
       "schema": "public",
