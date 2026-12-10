@@ -52,8 +52,8 @@ describe("group registration contract", () => {
 
 describe("quoteGroupRegistration", () => {
   it.each([
-    [1, null, 0], [3, null, 0], [4, null, 0], [5, "small_group", 5],
-    [9, "small_group", 5], [10, "big_group", 10], [25, "big_group", 10]
+    [1, null, 0], [2, null, 0], [3, null, 0], [4, null, 0], [5, "small_group", 5],
+    [9, "small_group", 5], [10, "big_group", 10], [11, "big_group", 10], [25, "big_group", 10]
   ])("delegates the confirmed tier for %i applicants", (applicants, tier, percent) => {
     const input = { participants: Array.from({ length: applicants - 1 }, (_, index) => ({
       fullName: `Participant ${index + 1}`,
