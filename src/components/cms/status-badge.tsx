@@ -21,6 +21,14 @@ export const SESSION_STATUS_DISPLAY = {
   cancelled: { label: "Cancelled", variant: "destructive" }
 } as const satisfies Record<string, StatusDisplay>;
 
+export const EARLY_BIRD_STATE_DISPLAY = {
+  upcoming: { label: "Upcoming", variant: "info" },
+  active: { label: "Active", variant: "success" },
+  ended: { label: "Ended", variant: "neutral" }
+} as const satisfies Record<string, StatusDisplay>;
+
+export const EARLY_BIRD_DISPLAY: StatusDisplay = { label: "Early bird", variant: "success" };
+
 export const PAST_DISPLAY: StatusDisplay = { label: "Past", variant: "neutral" };
 
 export function StatusBadge({ display }: { display: StatusDisplay }) {

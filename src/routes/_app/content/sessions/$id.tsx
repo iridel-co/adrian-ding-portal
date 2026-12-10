@@ -19,7 +19,9 @@ import { Crumb, Fact } from "@/components/crm/detail-parts";
 import { Field, FormSection } from "@/components/cms/form-section";
 import { MoneyField } from "@/components/cms/money-field";
 import { PreviewButton } from "@/components/cms/preview-dialog";
+import { PromoSummary } from "@/components/cms/promo-summary";
 import {
+  EARLY_BIRD_STATE_DISPLAY,
   PAST_DISPLAY,
   SESSION_STATUS_DISPLAY,
   StatusBadge
@@ -37,13 +39,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@/components/ui/alert-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import {
   buildSessionPreview,
   type PreviewContent,
   type WorkshopPreviewSource
 } from "@/features/preview/model";
-import { formatDateRange } from "@/features/shared/format";
+import { formatDateRange, formatMonthDay } from "@/features/shared/format";
+import { manilaToday } from "@/features/shared/time";
+import { earlyBirdState, type EarlyBirdState } from "@/features/sessions/pricing";
+import { earlyBirdSavingText } from "@/features/sessions/promo-summary";
 import { type WorkshopDetail, workshopQueryOptions } from "@/features/workshops/functions";
 import { allowedSessionTransitions, type SessionStatus } from "@/features/sessions/status";
 import {
@@ -75,7 +83,17 @@ type SessionForm = {
   registrationCutoff: string;
   priceCentavos: number | null;
   priceNote: string;
+  hasEarlyBird: boolean;
+  earlyBirdPriceCentavos: number | null;
+  earlyBirdStartsOn: string;
+  earlyBirdEndsOn: string;
   capacity: number | null;
+};
+
+const EARLY_BIRD_STATE_PREFIX: Record<EarlyBirdState, string> = {
+  upcoming: "Starts",
+  active: "Ends",
+  ended: "Ended"
 };
 
 const PRICE_MISSING_ISSUE = {
@@ -116,7 +134,23 @@ function toForm(detail: SessionDetail): SessionForm {
     registrationCutoff: detail.registrationCutoff,
     priceCentavos: session.priceCentavos,
     priceNote: session.priceNote,
+    hasEarlyBird: session.earlyBirdPriceCentavos !== null,
+    earlyBirdPriceCentavos: session.earlyBirdPriceCentavos,
+    earlyBirdStartsOn: session.earlyBirdStartsOn ?? "",
+    earlyBirdEndsOn: session.earlyBirdEndsOn ?? "",
     capacity: session.capacity
+  };
+}
+
+/* An unticked early bird checkbox keeps the typed values in the form but saves no early bird rate. */
+function earlyBirdValues(values: SessionForm) {
+  if (!values.hasEarlyBird) {
+    return { earlyBirdPriceCentavos: null, earlyBirdStartsOn: "", earlyBirdEndsOn: "" };
+  }
+  return {
+    earlyBirdPriceCentavos: values.earlyBirdPriceCentavos,
+    earlyBirdStartsOn: values.earlyBirdStartsOn,
+    earlyBirdEndsOn: values.earlyBirdEndsOn
   };
 }
 
@@ -144,6 +178,9 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
   const { fieldErrors, generalErrors, showErrors } = errors;
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const isLocked = session.status === "cancelled";
+  const savedEarlyBirdState = earlyBirdState(session);
+  const savedEarlyBirdDate =
+    savedEarlyBirdState === "upcoming" ? session.earlyBirdStartsOn : session.earlyBirdEndsOn;
   const { data: parent } = useQuery(workshopQueryOptions(detail.workshop.id));
 
   const previewContent = useMemo((): PreviewContent | null => {
@@ -151,7 +188,7 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
 
     return {
       kind: "workshop",
-      model: buildSessionPreview(toWorkshopPreviewSource(parent), values)
+      model: buildSessionPreview(toWorkshopPreviewSource(parent), { ...values, ...earlyBirdValues(values) })
     };
   }, [parent, values]);
 
@@ -173,10 +210,12 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
         );
       }
 
+      const { hasEarlyBird: _hasEarlyBird, ...fields } = values;
+
       return $updateSession({
         data: {
           id: session.id,
-          values: { ...values, priceCentavos, capacity }
+          values: { ...fields, ...earlyBirdValues(values), priceCentavos, capacity }
         }
       });
     },
@@ -363,7 +402,7 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
 
           <FormSection icon={Ticket} title="Price and Seats">
             <div className="grid gap-5 sm:grid-cols-3">
-              <Field label="Price" htmlFor="price" errors={fieldErrors.priceCentavos}>
+              <Field label="Regular price" htmlFor="price" errors={fieldErrors.priceCentavos}>
                 <MoneyField
                   id="price"
                   value={values.priceCentavos}
@@ -397,6 +436,97 @@ function SessionEditor({ detail }: { detail: SessionDetail }) {
                 />
               </Field>
             </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-muted-foreground">Early bird rate</h3>
+                {savedEarlyBirdState && savedEarlyBirdDate && (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <StatusBadge display={EARLY_BIRD_STATE_DISPLAY[savedEarlyBirdState]} />
+                    <span>
+                      {EARLY_BIRD_STATE_PREFIX[savedEarlyBirdState]} {formatMonthDay(savedEarlyBirdDate)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="hasEarlyBird"
+                  checked={values.hasEarlyBird}
+                  onCheckedChange={(checked) => {
+                    const isOn = checked === true;
+                    setField("hasEarlyBird", isOn);
+                    if (isOn && values.earlyBirdStartsOn === "") {
+                      setField("earlyBirdStartsOn", manilaToday());
+                    }
+                  }}
+                />
+                <Label htmlFor="hasEarlyBird" className="font-normal">
+                  Offer an early bird rate
+                </Label>
+              </div>
+              {values.hasEarlyBird && (
+                <div className="grid gap-5 sm:grid-cols-3">
+                  <Field
+                    label="Early bird price"
+                    htmlFor="earlyBirdPrice"
+                    errors={fieldErrors.earlyBirdPriceCentavos}
+                    hint={
+                      earlyBirdSavingText(values.priceCentavos, values.earlyBirdPriceCentavos) ??
+                      "Lower than the regular price."
+                    }
+                  >
+                    <MoneyField
+                      id="earlyBirdPrice"
+                      value={values.earlyBirdPriceCentavos}
+                      onChange={(centavos) => setField("earlyBirdPriceCentavos", centavos)}
+                    />
+                  </Field>
+                  <Field
+                    label="Early bird starts"
+                    htmlFor="earlyBirdStartsOn"
+                    errors={fieldErrors.earlyBirdStartsOn}
+                  >
+                    <Input
+                      id="earlyBirdStartsOn"
+                      type="date"
+                      max={values.earlyBirdEndsOn || values.date}
+                      value={values.earlyBirdStartsOn}
+                      onChange={(event) => setField("earlyBirdStartsOn", event.target.value)}
+                    />
+                  </Field>
+                  <Field
+                    label="Early bird ends"
+                    htmlFor="earlyBirdEndsOn"
+                    errors={fieldErrors.earlyBirdEndsOn}
+                    hint={values.date ? `On or before ${formatMonthDay(values.date)}.` : undefined}
+                  >
+                    <Input
+                      id="earlyBirdEndsOn"
+                      type="date"
+                      min={values.earlyBirdStartsOn || undefined}
+                      max={values.date}
+                      value={values.earlyBirdEndsOn}
+                      onChange={(event) => setField("earlyBirdEndsOn", event.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
+              {session.status === "open" && (
+                <p className="text-xs text-muted-foreground">
+                  Rate changes apply to new registrations only. Saved registrations keep their price.
+                </p>
+              )}
+            </div>
+
+            <Separator />
+
+            <PromoSummary
+              regularCentavos={values.priceCentavos}
+              earlyBirdCentavos={values.hasEarlyBird ? values.earlyBirdPriceCentavos : null}
+            />
           </FormSection>
         </fieldset>
       </EditorShell>
