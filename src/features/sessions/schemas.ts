@@ -24,6 +24,51 @@ const endDateSchema = z
   .transform((value) => (value === "" ? null : value))
   .pipe(dateSchema.nullable());
 
+const optionalDateSchema = z
+  .string()
+  .transform((value) => (value === "" ? null : value))
+  .pipe(dateSchema.nullable());
+
+type EarlyBirdValues = {
+  date: string;
+  priceCentavos: number;
+  earlyBirdPriceCentavos: number | null;
+  earlyBirdStartsOn: string | null;
+  earlyBirdEndsOn: string | null;
+};
+
+function checkEarlyBird(session: EarlyBirdValues, context: z.RefinementCtx) {
+  const { earlyBirdPriceCentavos: price, earlyBirdStartsOn: startsOn, earlyBirdEndsOn: endsOn } = session;
+  if (price === null && startsOn === null && endsOn === null) return;
+
+  if (price === null) {
+    context.addIssue({ code: "custom", path: ["earlyBirdPriceCentavos"], message: "Enter an early bird price." });
+  }
+  if (startsOn === null) {
+    context.addIssue({ code: "custom", path: ["earlyBirdStartsOn"], message: "Pick a start date." });
+  }
+  if (endsOn === null) {
+    context.addIssue({ code: "custom", path: ["earlyBirdEndsOn"], message: "Pick an end date." });
+  }
+  if (price !== null && (price <= 0 || price >= session.priceCentavos)) {
+    context.addIssue({
+      code: "custom",
+      path: ["earlyBirdPriceCentavos"],
+      message: "The early bird price must be above zero and lower than the regular price."
+    });
+  }
+  if (startsOn !== null && endsOn !== null && endsOn < startsOn) {
+    context.addIssue({ code: "custom", path: ["earlyBirdEndsOn"], message: "The end date can't be before the start date." });
+  }
+  if (endsOn !== null && endsOn > session.date) {
+    context.addIssue({
+      code: "custom",
+      path: ["earlyBirdEndsOn"],
+      message: "The early bird rate must end on or before the first day."
+    });
+  }
+}
+
 const END_TIME_ISSUE = {
   path: ["endTime"],
   message: "The end time must be after the start time."
@@ -66,6 +111,9 @@ export const sessionSaveSchema = z
     registrationCutoff: cutoffSchema,
     priceCentavos: centavosSchema,
     priceNote: z.string().trim(),
+    earlyBirdPriceCentavos: centavosSchema.nullable(),
+    earlyBirdStartsOn: optionalDateSchema,
+    earlyBirdEndsOn: optionalDateSchema,
     capacity: capacitySchema
   })
   .refine((session) => session.endTime > session.startTime, END_TIME_ISSUE)
@@ -82,6 +130,7 @@ export const sessionSaveSchema = z
       message: "Registration must close at or before the session starts."
     }
   )
+  .superRefine(checkEarlyBird)
   .transform(withEndDate);
 
 export type SessionSaveInput = z.input<typeof sessionSaveSchema>;
