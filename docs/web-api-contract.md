@@ -78,6 +78,18 @@ type Media = {
   height: number | null;
 };
 type Price = { centavos: number; currency: "PHP"; note: string };
+type EarlyBird = {
+  price: Price;
+  startsOn: string; // YYYY-MM-DD, Manila, inclusive
+  endsOn: string; // YYYY-MM-DD, Manila, inclusive
+  isActive: boolean; // in effect at response time
+};
+type GroupDiscount = {
+  id: "small_group" | "big_group";
+  minApplicants: number;
+  maxApplicants: number | null; // null = no upper limit
+  percent: number;
+};
 type Session = {
   id: string;
   date: string; // YYYY-MM-DD
@@ -89,7 +101,9 @@ type Session = {
   city: string;
   venueMapUrl: string | null;
   registrationCutoffAt: string | null; // ISO instant
-  price: Price;
+  price: Price; // regular rate
+  earlyBird: EarlyBird | null;
+  groupDiscounts: GroupDiscount[];
   capacity: number;
   status: "open" | "closed";
   isRegistrationOpen: boolean;
@@ -98,6 +112,10 @@ type Session = {
 
 `650000` centavos is PHP 6,500.00. Format it on web; do not parse a display-price
 string into a submitted amount. Use session price and venue for the selected run.
+Show the regular `price` and `earlyBird.price` together. Emphasize the early bird
+rate while `isActive` is true, and strike it through after `endsOn`. A group total
+is the rate in effect times the applicants, minus the tier `percent`, rounded half
+up to the centavo. The server charges the rate in effect when it accepts the form.
 Workshop defaults are not a scheduled run or a promise that registration is available.
 Nullable media needs a layout fallback; media URLs are not paths in web's `public/`.
 Configure the public media host for the website's image loader and OG image fetching.
