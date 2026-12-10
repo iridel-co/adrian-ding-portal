@@ -70,7 +70,6 @@ type WorkshopForm = {
   format: string;
   heroMedia: PickedMedia | null;
   primerVideoUrl: string;
-  primerBlurb: string;
   defaultVenueName: string;
   defaultCity: string;
   defaultVenueMapUrl: string;
@@ -100,7 +99,6 @@ function toForm(detail: WorkshopDetail): WorkshopForm {
     format: workshop.format,
     heroMedia: detail.heroMedia,
     primerVideoUrl: workshop.primerVideoUrl ?? "",
-    primerBlurb: workshop.primerBlurb,
     defaultVenueName: workshop.defaultVenueName,
     defaultCity: workshop.defaultCity,
     defaultVenueMapUrl: workshop.defaultVenueMapUrl ?? "",
@@ -287,14 +285,6 @@ function WorkshopEditor({ detail }: { detail: WorkshopDetail }) {
             placeholder="https://"
             value={values.primerVideoUrl}
             onChange={(event) => setField("primerVideoUrl", event.target.value)}
-          />
-        </Field>
-        <Field label="Blurb" htmlFor="primerBlurb" errors={fieldErrors.primerBlurb}>
-          <Textarea
-            id="primerBlurb"
-            rows={2}
-            value={values.primerBlurb}
-            onChange={(event) => setField("primerBlurb", event.target.value)}
           />
         </Field>
       </FormSection>

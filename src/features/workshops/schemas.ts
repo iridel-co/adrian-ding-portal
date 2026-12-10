@@ -21,7 +21,6 @@ export const workshopSaveSchema = z.object({
   format: z.string().trim(),
   heroMediaId: z.uuid().nullable(),
   primerVideoUrl: optionalHttpsUrl,
-  primerBlurb: z.string().trim(),
   defaultVenueName: z.string().trim(),
   defaultCity: z.string().trim(),
   defaultVenueMapUrl: optionalHttpsUrl,
