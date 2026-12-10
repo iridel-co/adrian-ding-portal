@@ -25,7 +25,6 @@ const workshop: WorkshopPreviewSource = {
   audience: "",
   format: "",
   primerVideoUrl: "",
-  primerBlurb: "",
   defaultVenueName: "SEDA Ayala Center Cebu",
   defaultCity: "Cebu City",
   defaultVenueMapUrl: "",

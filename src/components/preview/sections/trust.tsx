@@ -12,9 +12,6 @@ export function PrimerSection({ model }: { model: PreviewModel }) {
           <h2 className="font-display text-[2.25rem] leading-[1.05] tracking-[-0.02em] lg:text-[3rem]">
             A word from Coach Adrian
           </h2>
-          <p className="mt-4 text-[1.05rem] text-muted-foreground lg:text-[1.15rem]">
-            {model.primerBlurb ?? <Missing>Add a primer blurb</Missing>}
-          </p>
         </div>
         <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-lg bg-neutral-900 text-white/70">
           <PlayCircle className="size-14" />

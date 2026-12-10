@@ -24,7 +24,6 @@ export const previewModelSchema = z.object({
   audience: z.string().nullable(),
   format: z.string().nullable(),
   primerVideoUrl: z.string().nullable(),
-  primerBlurb: z.string().nullable(),
   dateText: z.string().nullable(),
   shortDateText: z.string().nullable(),
   timeText: z.string().nullable(),
@@ -106,7 +105,6 @@ export type WorkshopPreviewSource = {
   audience: string;
   format: string;
   primerVideoUrl: string;
-  primerBlurb: string;
   defaultVenueName: string;
   defaultCity: string;
   defaultVenueMapUrl: string;
@@ -183,7 +181,6 @@ export function buildWorkshopPreview(
     audience: text(workshop.audience),
     format: text(workshop.format),
     primerVideoUrl: text(workshop.primerVideoUrl),
-    primerBlurb: text(workshop.primerBlurb),
     ...dateFields(nextSession),
     venueName: text(workshop.defaultVenueName),
     city: text(workshop.defaultCity),
