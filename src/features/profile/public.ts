@@ -57,7 +57,7 @@ export function toPublicProfile(
     })),
     corporatePrimer: {
       videoUrl: row?.corporatePrimerVideoUrl ?? null,
-      blurb: row?.corporatePrimerBlurb ?? ""
+      blurb: ""
     }
   };
 }

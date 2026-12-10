@@ -216,7 +216,7 @@ export async function getPublicWorkshopBySlug(db: DbOrTx, slug: string) {
     format: row.format,
     heroImage: toPublicMedia(heroMedia),
     primerVideoUrl: row.primerVideoUrl,
-    primerBlurb: row.primerBlurb,
+    primerBlurb: "",
     defaultVenue: {
       name: row.defaultVenueName,
       city: row.defaultCity,

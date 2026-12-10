@@ -139,6 +139,18 @@ Server-to-server calls ignore CORS.
 - `isRegistrationOpen` is `true` only when the status is `open` and the cutoff has not passed.
 - When `registrationCutoffAt` is `null`, the session start is the cutoff.
 
+### Deprecated fields
+
+| Field | Endpoint | Value |
+| --- | --- | --- |
+| `primerBlurb` | `GET /api/public/workshops/:slug` | Always `""` |
+| `corporatePrimer.blurb` | `GET /api/public/profile` | Always `""` |
+
+The CMS no longer has primer blurbs.
+Stop reading these fields.
+A later release removes them.
+The primer video fields `primerVideoUrl` and `corporatePrimer.videoUrl` are not affected.
+
 ## Corporate inquiries
 
 `POST /api/corporate-inquiries` is not under `/api/public/` because it writes data.

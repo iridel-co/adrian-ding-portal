@@ -58,6 +58,14 @@ describe("OpenAPI document", () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it("marks the primer blurb fields as deprecated", () => {
+    const deprecatedString = { type: "string", deprecated: true };
+    expect(buildOpenApiDocument().components.schemas).toMatchObject({
+      WorkshopDetail: { properties: { primerBlurb: deprecatedString } },
+      Profile: { properties: { corporatePrimer: { properties: { blurb: deprecatedString } } } }
+    });
+  });
+
   it("has an operation for every public route file", () => {
     const registered = PUBLIC_READ_OPERATIONS.map((operation) => operation.route).sort();
     expect(registered).toEqual(publicRouteIds());
