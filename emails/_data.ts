@@ -17,8 +17,7 @@ export const inquiry = { id, fullName: data.fullName, company: data.company, pro
   slaDueAt: new Date("2026-11-04T09:00:00+08:00") };
 export const registrant = { fullName: "Maria Santos", email: "maria@example.invalid", reference: "AD-PSW-0042",
   priceCentavos: 650000, paidAmountCentavos: 650000 };
-export const course = { title: "Public Speaking Workshop", primerVideoUrl: "https://example.invalid/workshop-primer",
-  primerBlurb: "Watch this short introduction before your workshop." };
+export const course = { title: "Public Speaking Workshop", primerVideoUrl: "https://example.invalid/workshop-primer" };
 export const session = { date: "2026-11-15", endDate: "2026-11-15", startTime: "09:00", endTime: "17:00",
   venueName: "Sample Training Room", city: "Makati" };
 export const account = { providerName: "Sample Bank", accountName: "SAMPLE ACCOUNT (PREVIEW ONLY)", accountNumber: "TEST-ONLY" };

@@ -36,7 +36,7 @@ const destinationLabel = (index: number) => index === 0 ? "Primary payment accou
 export async function registrationPaymentMessage(
   config: RegistrationMailConfig,
   registrant: { fullName: string; email: string; reference: string; priceCentavos: number },
-  course: { title: string; primerVideoUrl: string | null; primerBlurb: string },
+  course: { title: string; primerVideoUrl: string | null },
   session: { date: string; endDate: string; startTime: string; endTime: string; venueName: string; city: string },
   destinations: PaymentDestination[]
 ): Promise<CrmEmailPayload> {
@@ -69,8 +69,7 @@ ${instructions}
 ${PAYMENT_PROOF_INSTRUCTION}
 Our staff will check the payment and send an acknowledgment once it is marked Paid.
 
-Workshop primer: ${course.primerVideoUrl}
-${course.primerBlurb}`;
+Workshop primer: ${course.primerVideoUrl}`;
   return { from: config.EMAIL_FROM, to: [registrant.email], replyTo: config.EMAIL_REPLY_TO,
     subject: `[${registrant.reference}] Payment information for ${course.title.replace(/[\r\n]/g, " ")}`,
     text, html: await render(<RegistrationPaymentEmail registrant={registrant} course={course} session={session} destinations={destinations} />), attachments };
@@ -120,7 +119,6 @@ export function RegistrationPaymentEmail({ registrant, course, session, destinat
       <EmailParagraph><strong>{PAYMENT_PROOF_INSTRUCTION}</strong></EmailParagraph>
       <EmailParagraph>Our staff will check the payment and send an acknowledgment once it is marked Paid.</EmailParagraph>
       <EmailButton href={course.primerVideoUrl!}>Watch the workshop primer</EmailButton>
-      <EmailParagraph>{course.primerBlurb}</EmailParagraph>
     </EmailLayout>;
 }
 
