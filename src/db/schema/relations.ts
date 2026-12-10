@@ -2,7 +2,7 @@ import { defineRelations } from "drizzle-orm";
 
 import { activityLog } from "./activity-log";
 import { account, session, user, verification } from "./auth";
-import { corporateInquiry, crmEmailJob, crmSubmissionKey, inquiryContact, registration } from "./crm";
+import { corporateInquiry, crmEmailJob, crmSubmissionKey, inquiryContact, registration, registrationBooking, registrationParticipant } from "./crm";
 import { crmContactSettings } from "./crm-contact-settings";
 import { faq } from "./faq";
 import { media } from "./media";
@@ -35,7 +35,9 @@ export const relations = defineRelations(
     crmContactSettings,
     crmEmailJob,
     crmSubmissionKey,
-    registration
+    registration,
+    registrationBooking,
+    registrationParticipant
   },
   (r) => ({
     user: {
@@ -59,23 +61,35 @@ export const relations = defineRelations(
     },
     workshopSession: {
       workshop: r.one.workshop({ from: r.workshopSession.workshopId, to: r.workshop.id }),
-      registrations: r.many.registration({ from: r.workshopSession.id, to: r.registration.workshopSessionId })
+      registrations: r.many.registration({ from: r.workshopSession.id, to: r.registration.workshopSessionId }),
+      registrationBookings: r.many.registrationBooking({ from: r.workshopSession.id, to: r.registrationBooking.workshopSessionId })
     },
     corporateInquiry: {
       emailJobs: r.many.crmEmailJob({ from: r.corporateInquiry.id, to: r.crmEmailJob.corporateInquiryId })
     },
     crmEmailJob: {
       corporateInquiry: r.one.corporateInquiry({ from: r.crmEmailJob.corporateInquiryId, to: r.corporateInquiry.id }),
-      registration: r.one.registration({ from: r.crmEmailJob.registrationId, to: r.registration.id })
+      registration: r.one.registration({ from: r.crmEmailJob.registrationId, to: r.registration.id }),
+      registrationBooking: r.one.registrationBooking({ from: r.crmEmailJob.registrationBookingId, to: r.registrationBooking.id })
     },
     registration: {
       workshopSession: r.one.workshopSession({ from: r.registration.workshopSessionId, to: r.workshopSession.id }),
       emailJobs: r.many.crmEmailJob({ from: r.registration.id, to: r.crmEmailJob.registrationId }),
       submissionKeys: r.many.crmSubmissionKey({ from: r.registration.id, to: r.crmSubmissionKey.registrationId })
     },
+    registrationBooking: {
+      workshopSession: r.one.workshopSession({ from: r.registrationBooking.workshopSessionId, to: r.workshopSession.id }),
+      participants: r.many.registrationParticipant({ from: r.registrationBooking.id, to: r.registrationParticipant.bookingId }),
+      emailJobs: r.many.crmEmailJob({ from: r.registrationBooking.id, to: r.crmEmailJob.registrationBookingId }),
+      submissionKeys: r.many.crmSubmissionKey({ from: r.registrationBooking.id, to: r.crmSubmissionKey.registrationBookingId })
+    },
+    registrationParticipant: {
+      booking: r.one.registrationBooking({ from: r.registrationParticipant.bookingId, to: r.registrationBooking.id })
+    },
     crmSubmissionKey: {
       registration: r.one.registration({ from: r.crmSubmissionKey.registrationId, to: r.registration.id }),
-      corporateInquiry: r.one.corporateInquiry({ from: r.crmSubmissionKey.corporateInquiryId, to: r.corporateInquiry.id })
+      corporateInquiry: r.one.corporateInquiry({ from: r.crmSubmissionKey.corporateInquiryId, to: r.corporateInquiry.id }),
+      registrationBooking: r.one.registrationBooking({ from: r.crmSubmissionKey.registrationBookingId, to: r.registrationBooking.id })
     },
     inhouseProgram: {
       image: r.one.media({ from: r.inhouseProgram.imageMediaId, to: r.media.id })

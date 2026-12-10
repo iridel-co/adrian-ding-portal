@@ -44,6 +44,7 @@ import { Route as AppContentSessionsIndexRouteImport } from './routes/_app/conte
 import { Route as AppContentSessionsIdRouteImport } from './routes/_app/content/sessions/$id'
 import { Route as AppContentWorkshopsIndexRouteImport } from './routes/_app/content/workshops/index'
 import { Route as AppContentWorkshopsIdRouteImport } from './routes/_app/content/workshops/$id'
+import { Route as AppRegistrationsGroupsIdRouteImport } from './routes/_app/registrations/groups/$id'
 import { Route as AppRegistrationsSessionsSessionIdRouteImport } from './routes/_app/registrations/sessions/$sessionId'
 import { Route as ApiPublicProgramsIndexRouteImport } from './routes/api/public/programs/index'
 import { Route as ApiPublicProgramsSlugRouteImport } from './routes/api/public/programs/$slug'
@@ -228,6 +229,12 @@ const AppContentWorkshopsIdRoute = AppContentWorkshopsIdRouteImport.update({
   path: '/content/workshops/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRegistrationsGroupsIdRoute =
+  AppRegistrationsGroupsIdRouteImport.update({
+    id: '/groups/$id',
+    path: '/groups/$id',
+    getParentRoute: () => AppRegistrationsRoute,
+  } as any)
 const AppRegistrationsSessionsSessionIdRoute =
   AppRegistrationsSessionsSessionIdRouteImport.update({
     id: '/sessions/$sessionId',
@@ -287,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/content/workshops/$id': typeof AppContentWorkshopsIdRoute
+  '/registrations/groups/$id': typeof AppRegistrationsGroupsIdRoute
   '/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
@@ -326,6 +334,7 @@ export interface FileRoutesByTo {
   '/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/content/workshops/$id': typeof AppContentWorkshopsIdRoute
+  '/registrations/groups/$id': typeof AppRegistrationsGroupsIdRoute
   '/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
@@ -369,6 +378,7 @@ export interface FileRoutesById {
   '/_app/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/_app/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/_app/content/workshops/$id': typeof AppContentWorkshopsIdRoute
+  '/_app/registrations/groups/$id': typeof AppRegistrationsGroupsIdRoute
   '/_app/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
@@ -412,6 +422,7 @@ export interface FileRouteTypes {
     | '/content/corporate-trainings/$id'
     | '/content/sessions/$id'
     | '/content/workshops/$id'
+    | '/registrations/groups/$id'
     | '/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
@@ -451,6 +462,7 @@ export interface FileRouteTypes {
     | '/content/corporate-trainings/$id'
     | '/content/sessions/$id'
     | '/content/workshops/$id'
+    | '/registrations/groups/$id'
     | '/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
@@ -493,6 +505,7 @@ export interface FileRouteTypes {
     | '/_app/content/corporate-trainings/$id'
     | '/_app/content/sessions/$id'
     | '/_app/content/workshops/$id'
+    | '/_app/registrations/groups/$id'
     | '/_app/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
@@ -770,6 +783,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppContentWorkshopsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/registrations/groups/$id': {
+      id: '/_app/registrations/groups/$id'
+      path: '/groups/$id'
+      fullPath: '/registrations/groups/$id'
+      preLoaderRoute: typeof AppRegistrationsGroupsIdRouteImport
+      parentRoute: typeof AppRegistrationsRoute
+    }
     '/_app/registrations/sessions/$sessionId': {
       id: '/_app/registrations/sessions/$sessionId'
       path: '/sessions/$sessionId'
@@ -825,12 +845,14 @@ const AppInquiriesRouteWithChildren = AppInquiriesRoute._addFileChildren(
 interface AppRegistrationsRouteChildren {
   AppRegistrationsIdRoute: typeof AppRegistrationsIdRoute
   AppRegistrationsIndexRoute: typeof AppRegistrationsIndexRoute
+  AppRegistrationsGroupsIdRoute: typeof AppRegistrationsGroupsIdRoute
   AppRegistrationsSessionsSessionIdRoute: typeof AppRegistrationsSessionsSessionIdRoute
 }
 
 const AppRegistrationsRouteChildren: AppRegistrationsRouteChildren = {
   AppRegistrationsIdRoute: AppRegistrationsIdRoute,
   AppRegistrationsIndexRoute: AppRegistrationsIndexRoute,
+  AppRegistrationsGroupsIdRoute: AppRegistrationsGroupsIdRoute,
   AppRegistrationsSessionsSessionIdRoute:
     AppRegistrationsSessionsSessionIdRoute,
 }

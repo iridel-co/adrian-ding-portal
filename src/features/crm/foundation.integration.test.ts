@@ -29,6 +29,9 @@ import { createWorkshop, updateWorkshop } from "@/features/workshops/service";
 import { workshopSaveSchema } from "@/features/workshops/schemas";
 import { acceptRegistration as saveRegistrationIntake } from "./registration-service";
 import { registrationSchema } from "./schemas";
+import { acceptGroupRegistration } from "./group-registration-service";
+import { groupRegistrationContractSchema } from "./registration-pricing";
+import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
@@ -38,7 +41,7 @@ import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, re
 import { inquiryListSchema, inquiryPageSchema, inquiryTransitionSchema } from "./schemas";
 import { changeRegistration as saveRegistrationChange, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
-import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
+import { RegistrationAction, groupRegistrationActionSchema, groupRegistrationListSchema, registrationActionSchema, registrationDetailSchema, registrationListSchema, registrationSessionListSchema } from "./registration-staff-schemas";
 import { authorizePortalUser, type PortalActor } from "@/lib/access";
 import { getCrmContactSettings, readCrmContactOverrides, saveCrmContactSettings } from "./contact-settings";
 import { activatePaymentAccount, archivePaymentAccount, createPaymentAccount, deactivatePaymentAccount,
@@ -178,7 +181,9 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
           .toEqual({ is_active: true, is_primary: true });
       } else if (index === 2) {
         expect((await raw`select * from corporate_inquiry where id = ${savedInquiry!.id}`)[0]).toEqual({ ...savedInquiry, status: "INQUIRY", programs: null, duration: null });
-        expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({ ...savedJob, registration_id: null });
+        expect((await raw`select * from crm_email_job where id = ${savedJob!.id}`)[0]).toEqual({
+          ...savedJob, registration_id: null, registration_booking_id: null
+        });
         expect((await raw`select * from crm_submission_key where key = ${sentinelKey}`)[0])
           .toMatchObject({ corporate_inquiry_id: savedInquiry!.id, registration_id: null, payload_hash: "a".repeat(64) });
       } else { sql = raw; db = database; }
@@ -727,6 +732,27 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     return { ...fixture, answers };
   }
 
+  async function groupIntakeFixture(capacity = 20) {
+    const fixture = await intakeFixture(capacity);
+    const answers = groupRegistrationContractSchema.parse({
+      bookingType: "group",
+      workshopSessionId: fixture.sessions[0],
+      pointPerson: {
+        fullName: "Synthetic Point Person",
+        email: `${randomUUID()}@company.test`,
+        phone: "+639171234567",
+        occupation: "Trainer",
+        city: "Cebu"
+      },
+      participants: [
+        { fullName: "Synthetic Participant One", email: `${randomUUID()}@company.test`, phone: "+639181234567" },
+        { fullName: "Synthetic Participant Two", email: `${randomUUID()}@company.test`, phone: "+639191234567" }
+      ],
+      consent: true
+    });
+    return { ...fixture, answers };
+  }
+
   it("returns public seats left per run, counting paid and unpaid reservations until cancellation", async () => {
     const fixture = await intakeFixture(2);
     const [course] = await sql`select slug from workshop where id = ${fixture.courseId}`;
@@ -771,6 +797,138 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       .rejects.toMatchObject({ code: "idempotency_key_mismatch" });
     expect((await sql`select count(*)::int as total from crm_email_job where registration_id = ${saved.id}`)[0].total).toBe(1);
     expect((await sql`select count(*)::int as total from registration where workshop_session_id = ${fixture.sessions[0]}`)[0].total).toBe(1);
+  });
+
+  it("accepts a group once, persists ordered participants, and replays its original quote", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, key, now);
+    expect(accepted.response).toEqual({ accepted: true, reference: `AD-${fixture.courseCode}-0001`, isPaid: false });
+    expect(accepted.jobs).toEqual([]);
+
+    const [booking] = await sql`select id, reference, participant_count, price_rate, unit_price_centavos,
+      gross_price_centavos, discount_percent, discount_centavos, total_price_centavos, consent_at
+      from registration_booking where idempotency_key = ${key}`;
+    expect(booking).toMatchObject({
+      reference: accepted.response.reference,
+      participant_count: 3,
+      price_rate: "regular",
+      unit_price_centavos: 10000,
+      gross_price_centavos: 30000,
+      discount_percent: 0,
+      discount_centavos: 0,
+      total_price_centavos: 30000,
+      consent_at: now
+    });
+    expect(await sql`select role, position, full_name, email, occupation, city
+      from registration_participant where booking_id = ${booking.id} order by position`).toMatchObject([
+      { role: "point_person", position: 0, full_name: "Synthetic Point Person", occupation: "Trainer", city: "Cebu" },
+      { role: "participant", position: 1, full_name: "Synthetic Participant One", occupation: null, city: null },
+      { role: "participant", position: 2, full_name: "Synthetic Participant Two", occupation: null, city: null }
+    ]);
+
+    await sql`update workshop_session set price_centavos = 50000 where id = ${fixture.sessions[0]}`;
+    expect(await acceptGroupRegistration(db, fixture.answers, key, now)).toEqual(accepted);
+    await expect(acceptGroupRegistration(db, { ...fixture.answers, pointPerson: { ...fixture.answers.pointPerson, occupation: "Changed" } }, key, now))
+      .rejects.toMatchObject({ code: "idempotency_key_mismatch" });
+  });
+
+  it("queues one point-person payment email for a group booking and keeps replays side-effect free", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now);
+    expect(accepted.jobs).toHaveLength(1);
+    const [job] = await sql`select * from crm_email_job where id = ${accepted.jobs[0]}`;
+    expect(job.registration_booking_id).toBeTruthy();
+    expect(job.registration_id).toBeNull();
+    expect(job.kind).toBe("payment_instructions");
+    expect(job.payload.to).toEqual([fixture.answers.pointPerson.email]);
+    expect(job.payload.text).toContain("3 seats are reserved");
+    expect(job.payload.text).toContain("Synthetic Participant One");
+    expect(job.payload.text).toContain("1234567890");
+    expect(job.payload.attachments).toHaveLength(1);
+    expect(await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now))
+      .toEqual({ response: accepted.response, jobs: [] });
+    expect((await sql`select count(*)::int as total from crm_email_job where registration_booking_id = ${job.registration_booking_id}`)[0].total).toBe(1);
+  });
+
+  it("marks a group booking paid in one bulk action and queues a point-person acknowledgment", async () => {
+    const fixture = await groupIntakeFixture();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), registrationConfig, now);
+    const [booking] = await sql`select * from registration_booking where reference = ${accepted.response.reference!}`;
+    const input = groupRegistrationActionSchema.parse({
+      id: booking.id,
+      action: RegistrationAction.MarkPaid,
+      expectedIsPaid: false,
+      expectedUpdatedAt: booking.updated_at.toISOString(),
+      paymentMethod: "bank",
+      paidAmountCentavos: booking.total_price_centavos,
+      payerName: "Synthetic Point Person",
+      providerTransactionReference: "group-bank-transfer"
+    });
+    const changed = await changeGroupRegistration(db, actor, input, registrationConfig);
+    expect(changed).toMatchObject({ changed: true, isPaid: true, jobs: [expect.any(String)] });
+    const [paid] = await sql`select * from registration_booking where id = ${booking.id}`;
+    expect(paid).toMatchObject({ is_paid: true, payment_method: "bank", paid_amount_centavos: booking.total_price_centavos,
+      payer_name: "Synthetic Point Person", provider_transaction_reference: "group-bank-transfer", verified_by: actor.id });
+    expect(paid.verified_at).toBeInstanceOf(Date);
+    expect((await sql`select kind, state, last_error_code from crm_email_job where registration_booking_id = ${booking.id}`))
+      .toEqual(expect.arrayContaining([
+        { kind: "payment_instructions", state: "skipped", last_error_code: "payment_instructions_obsolete" },
+        { kind: "payment_acknowledgment", state: "pending", last_error_code: null }
+      ]));
+
+    const capture = vi.fn<EmailTransport>(async payload => {
+      expect(payload.to).toEqual([fixture.answers.pointPerson.email]);
+      expect(payload.text).toContain("bulk payment");
+      expect(payload.text).toContain("Synthetic Participant Two");
+      return { id: "group-acknowledged" };
+    });
+    await sendEmailJob(db, changed.jobs[0], "unused", capture);
+    expect(capture).toHaveBeenCalledOnce();
+    expect((await sql`select state from crm_email_job where id = ${changed.jobs[0]}`)[0].state).toBe("sent");
+
+    const stale = await changeGroupRegistration(db, actor, input, registrationConfig).catch(error => error);
+    expect(stale).toMatchObject({ status: 409, code: "registration_status_changed" });
+    expect((await sql`select state, last_error_code from crm_email_job where id = ${accepted.jobs[0]}`)[0])
+      .toMatchObject({ state: "skipped", last_error_code: "payment_instructions_obsolete" });
+  });
+
+  it("counts group participants with individual reservations when enforcing capacity", async () => {
+    const fixture = await groupIntakeFixture(3);
+    await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    const individual = registrationSchema.parse({
+      fullName: "Synthetic Individual",
+      email: `${randomUUID()}@company.test`,
+      phone: "+639171234567",
+      consent: true,
+      workshopSessionId: fixture.sessions[0],
+      occupation: "Trainer",
+      salaryRange: "Prefer not to say"
+    });
+    await expect(acceptRegistration(db, individual, randomUUID(), now)).rejects.toMatchObject({ code: "sold_out" });
+  });
+
+  it("rejects a participant already reserved by another booking", async () => {
+    const fixture = await groupIntakeFixture();
+    await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    await expect(acceptGroupRegistration(db, fixture.answers, randomUUID(), now))
+      .rejects.toMatchObject({ code: "registration_already_exists" });
+  });
+
+  it("lists group bookings and returns the ordered participant detail for staff", async () => {
+    const fixture = await groupIntakeFixture();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    const [booking] = await sql`select id from registration_booking where reference = ${accepted.response.reference!}`;
+    const list = await listGroupRegistrations(db, groupRegistrationListSchema.parse({
+      workshopSessionId: fixture.sessions[0], filter: "active", search: "Synthetic Point Person", limit: 20
+    }));
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ id: booking.id, reference: accepted.response.reference, participantCount: 3, isPaid: false });
+    const detail = await groupRegistrationDetail(db, booking.id);
+    expect(detail.participants.map(participant => participant.position)).toEqual([0, 1, 2]);
+    expect(detail.participantCount).toBe(detail.participants.length);
+    expect(detail.totalPriceCentavos).toBe(30000);
   });
 
   it("keeps concurrent fresh-key duplicates and their replays private even at capacity", async () => {
@@ -1192,6 +1350,29 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       for (const privateValue of [fixture.answers.email, row.reference, "1234567890", "idempotencyKey", "emailJobs", "reserved"])
         expect(JSON.stringify(catalogue)).not.toContain(privateValue);
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.mocked(getDb).mockReset(); }
+  });
+
+  it("accepts a group registration through the existing registrations endpoint", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    vi.mocked(getDb).mockReturnValue(db);
+    for (const [name, value] of Object.entries({ SITE_ORIGINS: "https://website.test", REGISTRATION_INTAKE_ENABLED: "true" })) {
+      vi.stubEnv(name, value);
+    }
+    try {
+      const response = await handleRegistration(new Request("https://portal.test/api/registrations", {
+        method: "POST",
+        headers: { Origin: "https://website.test", "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ ...fixture.answers, website: "", turnstileToken: "" })
+      }));
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({ accepted: true, reference: `AD-${fixture.courseCode}-0001`, isPaid: false });
+      expect((await sql`select participant_count, total_price_centavos from registration_booking where idempotency_key = ${key}`)[0])
+        .toEqual({ participant_count: 3, total_price_centavos: 30000 });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(getDb).mockReset();
+    }
   });
 
   async function staffRegistration(capacity = 20) {

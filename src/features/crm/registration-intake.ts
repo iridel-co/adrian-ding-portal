@@ -7,10 +7,17 @@ import { sendEmailJob } from "./email";
 import { IntakeError, IntakeErrorCode } from "./errors";
 import { handleOptions, readJson } from "./http";
 import { idempotencyKeySchema, registrationSchema } from "./schemas";
+import { groupRegistrationContractSchema } from "./registration-pricing";
+import { acceptGroupRegistration } from "./group-registration-service";
 import { acceptRegistration } from "./registration-service";
 import { verifyTurnstile } from "./turnstile";
 
-const submissionSchema = registrationSchema.extend({
+const individualSubmissionSchema = registrationSchema.extend({
+  website: z.string().max(200).default(""),
+  turnstileToken: z.string().min(1).max(2048)
+});
+
+const groupSubmissionSchema = groupRegistrationContractSchema.extend({
   website: z.string().max(200).default(""),
   turnstileToken: z.string().min(1).max(2048)
 });
@@ -32,8 +39,10 @@ export async function handleRegistration(request: Request) {
     stage = "validation";
     const key = idempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
     if (!key.success) throw new IntakeError(400, IntakeErrorCode.InvalidIdempotencyKey);
-    const schema = verification.TURNSTILE_SECRET_KEY ? submissionSchema
-      : submissionSchema.safeExtend({ turnstileToken: z.string().max(2048) });
+    const schema = z.union([
+      verification.TURNSTILE_SECRET_KEY ? individualSubmissionSchema : individualSubmissionSchema.safeExtend({ turnstileToken: z.string().max(2048) }),
+      verification.TURNSTILE_SECRET_KEY ? groupSubmissionSchema : groupSubmissionSchema.safeExtend({ turnstileToken: z.string().max(2048) })
+    ]);
     const parsed = schema.safeParse(await readJson(request));
     if (!parsed.success) throw new IntakeError(400, IntakeErrorCode.InvalidSubmission);
     const { website, turnstileToken, ...answers } = parsed.data;
@@ -43,8 +52,17 @@ export async function handleRegistration(request: Request) {
     if (verification.TURNSTILE_SECRET_KEY) await verifyTurnstile(turnstileToken, verification.TURNSTILE_SECRET_KEY, origins, "workshop-registration");
     stage = "database";
     const db = getDb();
-    stage = "config";
     const config = getRegistrationMailConfig(await readCrmContactOverrides(db));
+    if ("bookingType" in answers) {
+      stage = "save";
+      const { response, jobs } = await acceptGroupRegistration(db, answers, key.data, config);
+      stage = "email";
+      if (config.REGISTRATION_EMAIL_ENABLED) {
+        await Promise.allSettled(jobs.map(id => sendEmailJob(db, id, config.RESEND_API_KEY)));
+      }
+      console.info(JSON.stringify({ event: "crm_intake_accepted", form: "group_registration", status: 202 }));
+      return Response.json(response, { status: 202, headers });
+    }
     stage = "save";
     const { response, jobs } = await acceptRegistration(db, answers, key.data, config);
     stage = "email";

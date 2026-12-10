@@ -7,16 +7,16 @@ import type { z } from "zod";
 const harness = vi.hoisted(() => ({
   headers: [] as Record<string, unknown>[],
   search: { tab: "overview", filter: "paid", search: "Alice", offset: 50, limit: 50, runLimit: 50, runWhen: "past", runOffset: 100 },
-  summary: {} as Record<string, unknown>, list: {} as Record<string, unknown>,
-  navigate: vi.fn(), summaryRefresh: vi.fn(), listRefresh: vi.fn(), query: vi.fn(), get: vi.fn(), registrations: vi.fn()
+  summary: {} as Record<string, unknown>, list: {} as Record<string, unknown>, groups: {} as Record<string, unknown>,
+  navigate: vi.fn(), summaryRefresh: vi.fn(), listRefresh: vi.fn(), groupRefresh: vi.fn(), query: vi.fn(), get: vi.fn(), registrations: vi.fn()
 }));
-vi.mock("./functions", () => ({ $getRegistrationSession: harness.get, $listRegistrations: harness.registrations,
+vi.mock("./functions", () => ({ $getRegistrationSession: harness.get, $listRegistrations: harness.registrations, $listGroupRegistrations: vi.fn(),
   $listRegistrationSessions: vi.fn() }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
   useQuery: (options: { queryKey: unknown[] }) => {
     harness.query(options);
-    return options.queryKey[1] === "session" ? harness.summary : harness.list;
+    return options.queryKey[1] === "session" ? harness.summary : options.queryKey[1] === "groups" ? harness.groups : harness.list;
   }
 }));
 vi.mock("@/components/table/sortable-table-head", async original => {
@@ -83,6 +83,7 @@ beforeEach(() => {
   harness.search = { tab: "overview", filter: "paid", search: "Alice", offset: 50, limit: 50, runLimit: 50, runWhen: "past", runOffset: 100 };
   harness.summary = { data: structuredClone(run), isError: false, isPending: false, isFetching: false, error: null, refetch: harness.summaryRefresh };
   harness.list = { data: { items: [item], hasMore: true }, isError: false, isPending: false, isFetching: false, error: null, refetch: harness.listRefresh };
+  harness.groups = { data: { items: [], hasMore: false }, isError: false, isPending: false, isFetching: false, error: null, refetch: harness.groupRefresh };
 });
 
 describe("Workshop workspace", () => {
@@ -199,7 +200,7 @@ describe("Workshop workspace", () => {
     expect(harness.summaryRefresh).toHaveBeenCalledOnce(); expect(harness.listRefresh).not.toHaveBeenCalled();
     harness.search.tab = "registrations";
     (find(tree(), RefreshButton)!.props.onClick as () => void)();
-    expect(harness.summaryRefresh).toHaveBeenCalledTimes(2); expect(harness.listRefresh).toHaveBeenCalledOnce();
+    expect(harness.summaryRefresh).toHaveBeenCalledTimes(2); expect(harness.listRefresh).toHaveBeenCalledOnce(); expect(harness.groupRefresh).toHaveBeenCalledOnce();
     const back = find(page, Link)!;
     expect(back.props.search).toEqual({ when: "past", offset: 100, limit: 50 });
   });

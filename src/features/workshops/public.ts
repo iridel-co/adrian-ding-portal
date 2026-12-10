@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, asc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
 
-import { media, registration, taxonomyTerm, workshop, workshopSession, workshopTag } from "@/db/schema";
+import { media, registration, registrationBooking, taxonomyTerm, workshop, workshopSession, workshopTag } from "@/db/schema";
 import type { DbOrTx } from "@/features/shared/db-types";
 import { NotFoundError } from "@/features/shared/errors";
 import { earlyBirdState, GROUP_DISCOUNT_TIERS } from "@/features/sessions/pricing";
@@ -133,7 +133,9 @@ const sessionColumns = {
   ...getTableColumns(workshopSession),
   reserved: sql<number>`(select count(*) from ${registration}
     where ${registration.workshopSessionId} = ${workshopSession.id}
-      and ${registration.cancelledAt} is null)`.mapWith(Number)
+      and ${registration.cancelledAt} is null)
+    + (select coalesce(sum(${registrationBooking.participantCount}), 0) from ${registrationBooking}
+      where ${registrationBooking.workshopSessionId} = ${workshopSession.id})`.mapWith(Number)
 };
 
 async function loadSessions(db: DbOrTx, workshopIds: string[], now: Date) {

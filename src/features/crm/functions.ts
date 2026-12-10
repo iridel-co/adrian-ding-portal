@@ -11,9 +11,10 @@ import { inquiryContactEditSchema, inquiryContactSchema, inquiryListSchema, inqu
 import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationEmailRetrySchema, registrationListSchema,
-  registrationSessionListSchema } from "./registration-staff-schemas";
+  registrationSessionListSchema, groupRegistrationActionSchema, groupRegistrationDetailSchema, groupRegistrationEmailRetrySchema, groupRegistrationListSchema } from "./registration-staff-schemas";
 import { changeRegistration, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
+import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations, retryGroupRegistrationEmail } from "./group-registration-staff";
 
 async function staffAction<T>(action: () => Promise<T>) {
   try { return await action(); }
@@ -66,8 +67,25 @@ export const $getRegistrationSession = createServerFn({ method: "GET" }).middlew
 export const $listRegistrations = createServerFn({ method: "GET" }).middleware([staffMiddleware])
   .validator(registrationListSchema).handler(({ data }) => staffAction(() => listRegistrations(getDb(), data)));
 
+export const $listGroupRegistrations = createServerFn({ method: "GET" }).middleware([staffMiddleware])
+  .validator(groupRegistrationListSchema).handler(({ data }) => staffAction(() => listGroupRegistrations(getDb(), data)));
+
 export const $getRegistration = createServerFn({ method: "GET" }).middleware([staffMiddleware])
   .validator(registrationDetailSchema).handler(({ data }) => staffAction(() => registrationDetail(getDb(), data.id, data)));
+
+export const $getGroupRegistration = createServerFn({ method: "GET" }).middleware([staffMiddleware])
+  .validator(groupRegistrationDetailSchema).handler(({ data }) => staffAction(() => groupRegistrationDetail(getDb(), data.id)));
+
+export const $changeGroupRegistration = createServerFn({ method: "POST" }).middleware([staffMiddleware])
+  .validator(groupRegistrationActionSchema).handler(({ data, context }) => staffAction(async () => {
+    const db = getDb();
+    const config = getRegistrationMailConfig(await readCrmContactOverrides(db));
+    const { jobs, ...response } = await changeGroupRegistration(db, context.actor, data, config);
+    if (config.REGISTRATION_EMAIL_ENABLED) {
+      await Promise.allSettled(jobs.map(id => sendEmailJob(db, id, config.RESEND_API_KEY)));
+    }
+    return response;
+  }));
 
 export const $changeRegistration = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(registrationActionSchema).handler(({ data, context }) => staffAction(async () => {
@@ -86,4 +104,11 @@ export const $retryRegistrationEmail = createServerFn({ method: "POST" }).middle
     const config = getRegistrationMailConfig(await readCrmContactOverrides(getDb()));
     if (!config.REGISTRATION_EMAIL_ENABLED) throw new IntakeError(503, IntakeErrorCode.EmailUnavailable);
     return retryRegistrationEmail(getDb(), data.registrationId, data.jobId, context.actor, config.RESEND_API_KEY);
+  }));
+
+export const $retryGroupRegistrationEmail = createServerFn({ method: "POST" }).middleware([staffMiddleware])
+  .validator(groupRegistrationEmailRetrySchema).handler(({ data, context }) => staffAction(async () => {
+    const config = getRegistrationMailConfig(await readCrmContactOverrides(getDb()));
+    if (!config.REGISTRATION_EMAIL_ENABLED) throw new IntakeError(503, IntakeErrorCode.EmailUnavailable);
+    return retryGroupRegistrationEmail(getDb(), data.registrationBookingId, data.jobId, context.actor, config.RESEND_API_KEY);
   }));
