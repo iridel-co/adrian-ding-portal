@@ -29,6 +29,8 @@ import { createWorkshop, updateWorkshop } from "@/features/workshops/service";
 import { workshopSaveSchema } from "@/features/workshops/schemas";
 import { acceptRegistration as saveRegistrationIntake } from "./registration-service";
 import { registrationSchema } from "./schemas";
+import { acceptGroupRegistration } from "./group-registration-service";
+import { groupRegistrationContractSchema } from "./registration-pricing";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
@@ -727,6 +729,27 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     return { ...fixture, answers };
   }
 
+  async function groupIntakeFixture(capacity = 20) {
+    const fixture = await intakeFixture(capacity);
+    const answers = groupRegistrationContractSchema.parse({
+      bookingType: "group",
+      workshopSessionId: fixture.sessions[0],
+      pointPerson: {
+        fullName: "Synthetic Point Person",
+        email: `${randomUUID()}@company.test`,
+        phone: "+639171234567",
+        occupation: "Trainer",
+        city: "Cebu"
+      },
+      participants: [
+        { fullName: "Synthetic Participant One", email: `${randomUUID()}@company.test`, phone: "+639181234567" },
+        { fullName: "Synthetic Participant Two", email: `${randomUUID()}@company.test`, phone: "+639191234567" }
+      ],
+      consent: true
+    });
+    return { ...fixture, answers };
+  }
+
   it("returns public seats left per run, counting paid and unpaid reservations until cancellation", async () => {
     const fixture = await intakeFixture(2);
     const [course] = await sql`select slug from workshop where id = ${fixture.courseId}`;
@@ -771,6 +794,62 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       .rejects.toMatchObject({ code: "idempotency_key_mismatch" });
     expect((await sql`select count(*)::int as total from crm_email_job where registration_id = ${saved.id}`)[0].total).toBe(1);
     expect((await sql`select count(*)::int as total from registration where workshop_session_id = ${fixture.sessions[0]}`)[0].total).toBe(1);
+  });
+
+  it("accepts a group once, persists ordered participants, and replays its original quote", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, key, now);
+    expect(accepted.response).toEqual({ accepted: true, reference: `AD-${fixture.courseCode}-0001`, isPaid: false });
+    expect(accepted.jobs).toEqual([]);
+
+    const [booking] = await sql`select id, reference, participant_count, price_rate, unit_price_centavos,
+      gross_price_centavos, discount_percent, discount_centavos, total_price_centavos, consent_at
+      from registration_booking where idempotency_key = ${key}`;
+    expect(booking).toMatchObject({
+      reference: accepted.response.reference,
+      participant_count: 3,
+      price_rate: "regular",
+      unit_price_centavos: 10000,
+      gross_price_centavos: 30000,
+      discount_percent: 0,
+      discount_centavos: 0,
+      total_price_centavos: 30000,
+      consent_at: now
+    });
+    expect(await sql`select role, position, full_name, email, occupation, city
+      from registration_participant where booking_id = ${booking.id} order by position`).toMatchObject([
+      { role: "point_person", position: 0, full_name: "Synthetic Point Person", occupation: "Trainer", city: "Cebu" },
+      { role: "participant", position: 1, full_name: "Synthetic Participant One", occupation: null, city: null },
+      { role: "participant", position: 2, full_name: "Synthetic Participant Two", occupation: null, city: null }
+    ]);
+
+    await sql`update workshop_session set price_centavos = 50000 where id = ${fixture.sessions[0]}`;
+    expect(await acceptGroupRegistration(db, fixture.answers, key, now)).toEqual(accepted);
+    await expect(acceptGroupRegistration(db, { ...fixture.answers, pointPerson: { ...fixture.answers.pointPerson, occupation: "Changed" } }, key, now))
+      .rejects.toMatchObject({ code: "idempotency_key_mismatch" });
+  });
+
+  it("counts group participants with individual reservations when enforcing capacity", async () => {
+    const fixture = await groupIntakeFixture(3);
+    await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    const individual = registrationSchema.parse({
+      fullName: "Synthetic Individual",
+      email: `${randomUUID()}@company.test`,
+      phone: "+639171234567",
+      consent: true,
+      workshopSessionId: fixture.sessions[0],
+      occupation: "Trainer",
+      salaryRange: "Prefer not to say"
+    });
+    await expect(acceptRegistration(db, individual, randomUUID(), now)).rejects.toMatchObject({ code: "sold_out" });
+  });
+
+  it("rejects a participant already reserved by another booking", async () => {
+    const fixture = await groupIntakeFixture();
+    await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    await expect(acceptGroupRegistration(db, fixture.answers, randomUUID(), now))
+      .rejects.toMatchObject({ code: "registration_already_exists" });
   });
 
   it("keeps concurrent fresh-key duplicates and their replays private even at capacity", async () => {
@@ -1192,6 +1271,29 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       for (const privateValue of [fixture.answers.email, row.reference, "1234567890", "idempotencyKey", "emailJobs", "reserved"])
         expect(JSON.stringify(catalogue)).not.toContain(privateValue);
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.mocked(getDb).mockReset(); }
+  });
+
+  it("accepts a group registration through the existing registrations endpoint", async () => {
+    const fixture = await groupIntakeFixture();
+    const key = randomUUID();
+    vi.mocked(getDb).mockReturnValue(db);
+    for (const [name, value] of Object.entries({ SITE_ORIGINS: "https://website.test", REGISTRATION_INTAKE_ENABLED: "true" })) {
+      vi.stubEnv(name, value);
+    }
+    try {
+      const response = await handleRegistration(new Request("https://portal.test/api/registrations", {
+        method: "POST",
+        headers: { Origin: "https://website.test", "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ ...fixture.answers, website: "", turnstileToken: "" })
+      }));
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({ accepted: true, reference: `AD-${fixture.courseCode}-0001`, isPaid: false });
+      expect((await sql`select participant_count, total_price_centavos from registration_booking where idempotency_key = ${key}`)[0])
+        .toEqual({ participant_count: 3, total_price_centavos: 30000 });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.mocked(getDb).mockReset();
+    }
   });
 
   async function staffRegistration(capacity = 20) {

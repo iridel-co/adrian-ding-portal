@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { z } from "zod";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
-import { CrmEmailKind, crmEmailJob, crmSubmissionKey, registration, workshop, workshopSession } from "@/db/schema";
+import { CrmEmailKind, crmEmailJob, crmSubmissionKey, registration, registrationBooking, registrationParticipant, workshop, workshopSession } from "@/db/schema";
 import { publicMediaUrl, readPaymentQr } from "@/features/media/r2";
 import { quoteSession } from "@/features/sessions/pricing";
 import type { DbOrTx, Tx } from "@/features/shared/db-types";
@@ -96,8 +96,17 @@ async function checkRegistration(tx: Tx, data: RegistrationInput, key: string, h
     await tx.insert(crmSubmissionKey).values({ key, payloadHash: hash, registrationId: duplicate.id });
     return { result: { response: { accepted: true } as Acceptance, jobs: [] as string[] } };
   }
+  const [groupDuplicate] = await tx.select({ id: registrationParticipant.id })
+    .from(registrationParticipant)
+    .innerJoin(registrationBooking, eq(registrationParticipant.bookingId, registrationBooking.id))
+    .where(and(eq(registrationBooking.workshopSessionId, session.id), eq(registrationParticipant.email, data.email)))
+    .limit(1);
+  if (groupDuplicate) throw new IntakeError(409, IntakeErrorCode.RegistrationAlreadyExists);
   const [seats] = await tx.select({ total: count() }).from(registration).where(active);
-  if (seats.total >= session.capacity) throw new IntakeError(409, IntakeErrorCode.SoldOut);
+  const [groupSeats] = await tx.select({
+    total: sql<number>`coalesce(sum(${registrationBooking.participantCount}), 0)::int`
+  }).from(registrationBooking).where(eq(registrationBooking.workshopSessionId, session.id));
+  if (seats.total + Number(groupSeats.total ?? 0) >= session.capacity) throw new IntakeError(409, IntakeErrorCode.SoldOut);
   const destinations = await readPaymentSelection(tx);
   if (!secureUrl.safeParse(course.primerVideoUrl).success) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
   const prepared = destinations.map(destination => {

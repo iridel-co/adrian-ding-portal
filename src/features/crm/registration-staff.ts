@@ -3,7 +3,7 @@ import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNotNull, isNull,
 import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { CrmEmailKind, CrmEmailState, activityLog, crmEmailJob, paymentMethod, registration, user, workshop, workshopSession } from "@/db/schema";
+import { CrmEmailKind, CrmEmailState, activityLog, crmEmailJob, paymentMethod, registration, registrationBooking, user, workshop, workshopSession } from "@/db/schema";
 import { diffChanges, logActivity } from "@/features/shared/audit";
 import { manilaWallClock } from "@/features/shared/time";
 import type { PortalActor } from "@/lib/access";
@@ -29,12 +29,19 @@ const historyChangesSchema = z.object({
   emailRetry: change(z.object({ jobId: z.uuid(), state: z.string(), attemptCount: z.number() }))
 });
 
+const groupReserved = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}), 0)`;
+const groupPaid = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id} and ${registrationBooking.isPaid}), 0)`;
+const groupUnpaid = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id} and not ${registrationBooking.isPaid}), 0)`;
+
 const sessionCounts = sql<{ reserved: number; remaining: number; paid: number; unpaid: number; cancelled: number }>`(
       select jsonb_build_object(
-        'reserved', count(*) filter (where ${registration.cancelledAt} is null),
-        'remaining', greatest(${workshopSession.capacity} - count(*) filter (where ${registration.cancelledAt} is null), 0),
-        'paid', count(*) filter (where ${registration.cancelledAt} is null and ${registration.isPaid}),
-        'unpaid', count(*) filter (where ${registration.cancelledAt} is null and not ${registration.isPaid}),
+        'reserved', count(*) filter (where ${registration.cancelledAt} is null) + ${groupReserved},
+        'remaining', greatest(${workshopSession.capacity} - count(*) filter (where ${registration.cancelledAt} is null) - ${groupReserved}, 0),
+        'paid', count(*) filter (where ${registration.cancelledAt} is null and ${registration.isPaid}) + ${groupPaid},
+        'unpaid', count(*) filter (where ${registration.cancelledAt} is null and not ${registration.isPaid}) + ${groupUnpaid},
         'cancelled', count(*) filter (where ${registration.cancelledAt} is not null)
       ) from ${registration} where ${registration.workshopSessionId} = ${workshopSession.id}
     )`;

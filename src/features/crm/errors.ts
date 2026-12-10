@@ -34,6 +34,7 @@ export enum IntakeErrorCode {
   MethodNotAllowed = "method_not_allowed",
   OriginNotAllowed = "origin_not_allowed",
   RegistrationNotFound = "registration_not_found",
+  RegistrationAlreadyExists = "registration_already_exists",
   RegistrationSessionNotFound = "registration_session_not_found",
   RegistrationStatusChanged = "registration_status_changed",
   RegistrationCancelled = "registration_cancelled",
