@@ -10,7 +10,8 @@ import { z } from "zod";
 import { TableCard } from "@/components/table/table-card";
 import { TablePagination } from "@/components/table/table-pagination";
 import { EmptyState, FilterSelect, SearchInput } from "@/components/cms/content-list-page";
-import { SESSION_STATUS_DISPLAY, StatusBadge } from "@/components/cms/status-badge";
+import { EARLY_BIRD_DISPLAY, EARLY_BIRD_STATE_DISPLAY, SESSION_STATUS_DISPLAY, StatusBadge } from "@/components/cms/status-badge";
+import { earlyBirdState } from "@/features/sessions/pricing";
 import { DetailHeader, Fact, InfoCard, InfoList, InfoRow } from "@/components/crm/detail-parts";
 import { CrmReadState } from "@/components/crm/read-state";
 import { DetailSkeleton } from "@/components/table/detail-skeleton";
@@ -31,7 +32,7 @@ import { formatCrmTime, isCrmAccessError } from "@/features/crm/presentation";
 import { registrationErrorMessage } from "@/features/crm/registration-presentation";
 import { registrationSessionQueryOptions, registrationsQueryOptions } from "@/features/crm/registration-queries";
 import { registrationWorkspaceSearchSchema as searchSchema } from "@/features/crm/registration-navigation";
-import { formatDateRange, formatTimeRange } from "@/features/shared/format";
+import { formatDateRange, formatMonthDay, formatTimeRange } from "@/features/shared/format";
 import { formatPesos } from "@/features/shared/money";
 import { displayCourseCode } from "@/features/workshops/course-number";
 
@@ -203,7 +204,7 @@ function DetailsCard({ run }: { run: Run }) {
     <InfoList>
       <InfoRow icon={MapPin} label="Venue">{run.venueName || "Venue not set"}</InfoRow>
       <InfoRow icon={Building2} label="City">{run.city || "Not set"}</InfoRow>
-      <InfoRow icon={Wallet} label="Price">{formatPesos(run.priceCentavos)}</InfoRow>
+      <InfoRow icon={Wallet} label="Price"><SessionPrices run={run} /></InfoRow>
       <InfoRow icon={Users} label="Capacity">{run.capacity} seats</InfoRow>
     </InfoList>
   </div></InfoCard>;
@@ -242,7 +243,7 @@ function RegistrationRows({ items, search }: { items: RegistrationRow[]; search:
           checked={chosen.some(row => row.id === item.id)} onCheckedChange={checked => toggle(item.id, checked === true)} /></TableCell>
         <TableCell className="whitespace-normal"><Link to="/registrations/$id" params={{ id: item.id }} search={search} className={tableRowLinkClass}>{item.fullName}</Link><p className="mt-0.5 break-all text-muted-foreground">{item.email}</p><p className="text-xs text-muted-foreground">{item.phone}</p></TableCell>
         <TableCell><RegistrationStatus isPaid={item.isPaid} cancelledAt={item.cancelledAt} /></TableCell>
-        <TableCell className="tabular-nums">{formatPesos(item.priceCentavos)}</TableCell><TableCell className="text-muted-foreground">{formatCrmTime(item.createdAt)}</TableCell>
+        <TableCell className="tabular-nums"><div className="flex flex-wrap items-center gap-1.5">{formatPesos(item.priceCentavos)}{item.priceRate === "early_bird" && <StatusBadge display={EARLY_BIRD_DISPLAY} />}</div></TableCell><TableCell className="text-muted-foreground">{formatCrmTime(item.createdAt)}</TableCell>
         <RowActions>{!item.isPaid && !item.cancelledAt && <>
           <RowAction icon={CircleCheck} label="Mark paid" tone="success" aria-label={`Mark ${item.reference} Paid`}
             onClick={() => setBatch({ items: [item], action: RegistrationAction.MarkPaid })} />
@@ -252,5 +253,20 @@ function RegistrationRows({ items, search }: { items: RegistrationRow[]; search:
       </TableRow>)}</TableBody>
     </Table>
     {batch && <RegistrationBatchDialog items={batch.items} action={batch.action} onCloseFocus={() => table.current?.focus()} onClose={() => { setBatch(null); setSelected([]); }} />}
+  </div>;
+}
+
+function SessionPrices({ run }: { run: Run }) {
+  const state = earlyBirdState(run);
+  const { earlyBirdPriceCentavos, earlyBirdStartsOn, earlyBirdEndsOn } = run;
+
+  return <div className="flex flex-col gap-1">
+    <span>{formatPesos(run.priceCentavos)} regular</span>
+    {state && earlyBirdPriceCentavos !== null && earlyBirdStartsOn && earlyBirdEndsOn && <span className="flex flex-wrap items-center gap-1.5">
+      <span className={state === "ended" ? "line-through text-muted-foreground" : undefined}>
+        {formatPesos(earlyBirdPriceCentavos)} early bird · {formatMonthDay(earlyBirdStartsOn)} - {formatMonthDay(earlyBirdEndsOn)}
+      </span>
+      <StatusBadge display={EARLY_BIRD_STATE_DISPLAY[state]} />
+    </span>}
   </div>;
 }

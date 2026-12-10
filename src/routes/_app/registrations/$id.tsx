@@ -12,7 +12,7 @@ import { RegistrationStatus } from "@/components/crm/registration-status";
 import { RefreshButton } from "@/components/refresh-button";
 import { formatCrmTime, isCrmAccessError } from "@/features/crm/presentation";
 import { registrationWorkspaceSearchSchema } from "@/features/crm/registration-navigation";
-import { emptyRegistrationDraft, paymentMethodLabels, registrationErrorMessage, type RegistrationDraft } from "@/features/crm/registration-presentation";
+import { emptyRegistrationDraft, formatSavedPrice, paymentMethodLabels, registrationErrorMessage, type RegistrationDraft } from "@/features/crm/registration-presentation";
 import { registrationQueryKey, registrationQueryOptions } from "@/features/crm/registration-queries";
 import { formatDateRange, formatTimeRange } from "@/features/shared/format";
 import { formatPesos } from "@/features/shared/money";
@@ -76,7 +76,7 @@ function RegistrationDetail({ id }: { id: string }) {
         <dl className="grid gap-4 sm:grid-cols-2">
           <Field label="Email">{registration.email}</Field><Field label="Phone">{registration.phone}</Field>
           <Field label="Occupation">{registration.occupation}</Field><Field label="Salary range">{registration.salaryRange}</Field>
-          <Field label="City">{registration.city || "Not provided"}</Field><Field label="Saved registration price">{formatPesos(registration.priceCentavos)}</Field>
+          <Field label="City">{registration.city || "Not provided"}</Field><Field label="Saved registration price">{formatSavedPrice(registration.priceCentavos, registration.priceRate)}</Field>
           <Field label="Submitted">{formatCrmTime(registration.createdAt)}</Field><Field label="Consent recorded">{formatCrmTime(registration.consentAt)}</Field>
         </dl>
       </section>
