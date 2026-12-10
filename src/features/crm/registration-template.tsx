@@ -1,6 +1,7 @@
 import { Img, render } from "react-email";
 import { EmailAmount, EmailButton, EmailDetails, EmailLayout, EmailParagraph } from "./email-layout";
 import type { CrmEmailPayload } from "@/db/schema";
+import type { PriceRate } from "@/features/sessions/pricing";
 import { formatPesos } from "@/features/shared/money";
 
 const emailDateFormat = new Intl.DateTimeFormat("en-US", {
@@ -31,11 +32,13 @@ export type PaymentDestination = {
 };
 
 export const PAYMENT_PROOF_INSTRUCTION = "Reply to this email thread with your registration reference and a photo or screenshot of your payment proof.";
+const amountToPayLabel = (rate: PriceRate | undefined) =>
+  rate === "early_bird" ? "Amount to pay (early bird rate)" : "Amount to pay";
 const destinationLabel = (index: number) => index === 0 ? "Primary payment account" : `Alternative payment account ${index}`;
 
 export async function registrationPaymentMessage(
   config: RegistrationMailConfig,
-  registrant: { fullName: string; email: string; reference: string; priceCentavos: number },
+  registrant: { fullName: string; email: string; reference: string; priceCentavos: number; priceRate?: PriceRate },
   course: { title: string; primerVideoUrl: string | null },
   session: { date: string; endDate: string; startTime: string; endTime: string; venueName: string; city: string },
   destinations: PaymentDestination[]
@@ -61,7 +64,7 @@ Workshop: ${course.title}
 Dates: ${formatSessionDates(session.date, session.endDate)}
 Time: ${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)
 Venue: ${session.venueName}, ${session.city}
-Amount to pay: ${formatPesos(registrant.priceCentavos)}
+${amountToPayLabel(registrant.priceRate)}: ${formatPesos(registrant.priceCentavos)}
 
 Choose one of these payment accounts:
 ${instructions}
@@ -107,7 +110,7 @@ export function RegistrationPaymentEmail({ registrant, course, session, destinat
       <EmailDetails rows={[["Reference", registrant.reference], ["Workshop", course.title],
         ["Dates", formatSessionDates(session.date, session.endDate)], ["Time", `${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`],
         ["Venue", `${session.venueName}, ${session.city}`]]} />
-      <EmailAmount label="Amount to pay" amount={formatPesos(registrant.priceCentavos)} />
+      <EmailAmount label={amountToPayLabel(registrant.priceRate)} amount={formatPesos(registrant.priceCentavos)} />
       <EmailParagraph>Choose one of these payment accounts:</EmailParagraph>
       {destinations.map(({ account, qrUrl }, index) => <div key={index}>
         <EmailParagraph><strong>{destinationLabel(index)}</strong></EmailParagraph>

@@ -13,13 +13,66 @@ const valid = {
   registrationCutoff: "",
   priceCentavos: 650000,
   priceNote: "",
+  earlyBirdPriceCentavos: null,
+  earlyBirdStartsOn: "",
+  earlyBirdEndsOn: "",
   capacity: 30
+};
+
+const earlyBird = {
+  ...valid,
+  earlyBirdPriceCentavos: 550000,
+  earlyBirdStartsOn: "2026-09-01",
+  earlyBirdEndsOn: "2026-09-15"
 };
 
 function issuePaths(input: unknown) {
   const result = sessionSaveSchema.safeParse(input);
   return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
 }
+
+describe("sessionSaveSchema early bird rate", () => {
+  it("accepts a full early bird rate", () => {
+    const parsed = sessionSaveSchema.parse(earlyBird);
+
+    expect(parsed.earlyBirdPriceCentavos).toBe(550000);
+    expect(parsed.earlyBirdStartsOn).toBe("2026-09-01");
+    expect(parsed.earlyBirdEndsOn).toBe("2026-09-15");
+  });
+
+  it("stores no early bird rate when all fields are empty", () => {
+    const parsed = sessionSaveSchema.parse(valid);
+
+    expect(parsed.earlyBirdPriceCentavos).toBeNull();
+    expect(parsed.earlyBirdStartsOn).toBeNull();
+    expect(parsed.earlyBirdEndsOn).toBeNull();
+  });
+
+  it("rejects a partial early bird rate on each missing field", () => {
+    expect(issuePaths({ ...earlyBird, earlyBirdEndsOn: "" })).toEqual(["earlyBirdEndsOn"]);
+    expect(issuePaths({ ...valid, earlyBirdPriceCentavos: 550000 })).toEqual([
+      "earlyBirdStartsOn",
+      "earlyBirdEndsOn"
+    ]);
+  });
+
+  it("rejects an early bird price that is not lower than the regular price", () => {
+    expect(issuePaths({ ...earlyBird, earlyBirdPriceCentavos: 650000 })).toEqual(["earlyBirdPriceCentavos"]);
+    expect(issuePaths({ ...earlyBird, earlyBirdPriceCentavos: 0 })).toEqual(["earlyBirdPriceCentavos"]);
+  });
+
+  it("rejects an end date before the start date", () => {
+    expect(issuePaths({ ...earlyBird, earlyBirdEndsOn: "2026-08-31" })).toEqual(["earlyBirdEndsOn"]);
+  });
+
+  it("rejects an end date after the first day", () => {
+    expect(issuePaths({ ...earlyBird, earlyBirdEndsOn: "2026-10-10" })).toEqual(["earlyBirdEndsOn"]);
+  });
+
+  it("accepts an end date on the first day", () => {
+    expect(issuePaths({ ...earlyBird, earlyBirdEndsOn: "2026-10-09" })).toEqual([]);
+  });
+});
 
 describe("sessionSaveSchema", () => {
   it("accepts a valid session and adds seconds to times", () => {

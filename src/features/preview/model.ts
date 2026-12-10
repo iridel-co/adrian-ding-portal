@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { formatDateRange, formatTimeRange } from "@/features/shared/format";
+import { GROUP_DISCOUNT_TIERS, tierRangeLabel } from "@/features/sessions/pricing";
+import { formatDateRange, formatMonthDay, formatTimeRange } from "@/features/shared/format";
 import { type ImageFocus, imageFocusSchema } from "@/features/shared/image-focus";
 import { formatPesos } from "@/features/shared/money";
 
@@ -32,6 +33,9 @@ export const previewModelSchema = z.object({
   venueMapUrl: z.string().nullable(),
   priceText: z.string().nullable(),
   priceNote: z.string().nullable(),
+  earlyBirdPriceText: z.string().nullable(),
+  earlyBirdEndsText: z.string().nullable(),
+  groupDiscountTags: z.array(z.string()),
   capacity: z.number().nullable()
 });
 
@@ -123,8 +127,16 @@ export type SessionPreviewSource = {
   venueMapUrl: string;
   priceCentavos: number | null;
   priceNote: string;
+  /* Null, or an empty end date, means no early bird rate. */
+  earlyBirdPriceCentavos: number | null;
+  earlyBirdEndsOn: string;
   capacity: number | null;
 };
+
+/* "5% off for 5-9", one tag per group tier. */
+const GROUP_DISCOUNT_TAGS = GROUP_DISCOUNT_TIERS.map(
+  (tier) => `${tier.percent}% off for ${tierRangeLabel(tier)}`
+);
 
 function text(value: string) {
   const trimmed = value.trim();
@@ -188,6 +200,9 @@ export function buildWorkshopPreview(
     priceText:
       workshop.defaultPriceCentavos === null ? null : formatPesos(workshop.defaultPriceCentavos),
     priceNote: text(workshop.defaultPriceNote),
+    earlyBirdPriceText: null,
+    earlyBirdEndsText: null,
+    groupDiscountTags: GROUP_DISCOUNT_TAGS,
     capacity: workshop.defaultCapacity
   };
 }
@@ -204,7 +219,18 @@ export function buildSessionPreview(
     venueMapUrl: text(session.venueMapUrl),
     priceText: session.priceCentavos === null ? null : formatPesos(session.priceCentavos),
     priceNote: text(session.priceNote),
+    ...earlyBirdFields(session),
     capacity: session.capacity
+  };
+}
+
+function earlyBirdFields(session: SessionPreviewSource) {
+  if (session.earlyBirdPriceCentavos === null || session.earlyBirdEndsOn === "") {
+    return { earlyBirdPriceText: null, earlyBirdEndsText: null };
+  }
+  return {
+    earlyBirdPriceText: formatPesos(session.earlyBirdPriceCentavos),
+    earlyBirdEndsText: `Until ${formatMonthDay(session.earlyBirdEndsOn)}`
   };
 }
 

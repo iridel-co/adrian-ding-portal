@@ -70,6 +70,23 @@ function KeyFacts({ model }: { model: PreviewModel }) {
             {model.priceNote && (
               <span className="block text-sm text-muted-foreground">{model.priceNote}</span>
             )}
+            {model.earlyBirdPriceText && (
+              <span className="mt-2 block text-sm">
+                <span className="font-semibold text-brand">Early bird {model.earlyBirdPriceText}</span>
+                {model.earlyBirdEndsText && (
+                  <span className="text-muted-foreground"> · {model.earlyBirdEndsText}</span>
+                )}
+              </span>
+            )}
+            {model.groupDiscountTags.length > 0 && (
+              <span className="mt-2 flex flex-wrap gap-1.5">
+                {model.groupDiscountTags.map((tag) => (
+                  <span key={tag} className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-medium text-brand">
+                    {tag}
+                  </span>
+                ))}
+              </span>
+            )}
           </Fact>
         </dl>
         <div className="mt-8 rounded-lg bg-brand/10 px-4 py-3 text-sm font-medium text-brand">

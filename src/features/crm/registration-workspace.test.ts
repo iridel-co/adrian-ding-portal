@@ -129,6 +129,18 @@ describe("Workshop workspace", () => {
     expect(html).not.toContain("Recent registrations");
     expect(html).not.toContain("Page 2");
   });
+  it("shows the session's regular and early bird prices on the overview", () => {
+    harness.summary.data = { ...run, earlyBirdPriceCentavos: 550000, earlyBirdStartsOn: "2020-01-01", earlyBirdEndsOn: "2020-01-15" };
+    const html = render();
+    for (const value of ["₱6,500 regular", "₱5,500 early bird", "line-through", "Ended"]) expect(html).toContain(value);
+  });
+  it("marks early bird registrations in the registrant rows", () => {
+    harness.search.tab = "registrations";
+    harness.list.data = { items: [{ ...item, priceCentavos: 550000, priceRate: "early_bird" }, { ...item, id: "regular-row", priceRate: "regular" }], hasMore: false };
+    const html = render();
+    expect(html).toContain("₱5,500");
+    expect(html.match(/>Early bird</g)).toHaveLength(1);
+  });
   it("shows registrant rows with escaped names and cancellation precedence", () => {
     harness.search.tab = "registrations";
     const html = render();

@@ -23,6 +23,9 @@ function session(overrides: Partial<Parameters<typeof toPublicSession>[0]> = {})
     registrationCutoffAt: null,
     priceCentavos: 650000,
     priceNote: "",
+    earlyBirdPriceCentavos: null as number | null,
+    earlyBirdStartsOn: null as string | null,
+    earlyBirdEndsOn: null as string | null,
     capacity: 40,
     reserved: 0,
     status: "open" as const,
@@ -56,6 +59,37 @@ describe("toPublicSession", () => {
       price: { centavos: 650000, currency: "PHP", note: "" },
       isRegistrationOpen: true
     });
+  });
+});
+
+describe("toPublicSession promos", () => {
+  const withEarlyBird = (startsOn: string, endsOn: string) =>
+    session({ earlyBirdPriceCentavos: 550000, earlyBirdStartsOn: startsOn, earlyBirdEndsOn: endsOn, priceNote: "VAT exclusive" });
+
+  it("returns an active early bird rate", () => {
+    expect(toPublicSession(withEarlyBird("2026-09-20", "2026-10-05"), now).earlyBird).toEqual({
+      price: { centavos: 550000, currency: "PHP", note: "VAT exclusive" },
+      startsOn: "2026-09-20",
+      endsOn: "2026-10-05",
+      isActive: true
+    });
+  });
+
+  it("returns an ended early bird rate as inactive", () => {
+    expect(toPublicSession(withEarlyBird("2026-09-01", "2026-09-30"), now).earlyBird?.isActive).toBe(false);
+  });
+
+  it("returns null without an early bird rate and keeps the regular price", () => {
+    const result = toPublicSession(session(), now);
+    expect(result.earlyBird).toBeNull();
+    expect(result.price).toEqual({ centavos: 650000, currency: "PHP", note: "" });
+  });
+
+  it("returns the group discount tiers", () => {
+    expect(toPublicSession(session(), now).groupDiscounts).toEqual([
+      { id: "small_group", minApplicants: 5, maxApplicants: 9, percent: 5 },
+      { id: "big_group", minApplicants: 10, maxApplicants: null, percent: 10 }
+    ]);
   });
 });
 

@@ -17,7 +17,7 @@ import { RegistrationAction } from "./registration-staff-schemas";
 
 const items = [1, 2, 3].map(number => ({ id: `12345678-abcd-4000-8000-123456789ab${number}`,
   reference: `AD-PSW-000${number}`, fullName: `Registrant ${number}`, email: `r${number}@example.invalid`,
-  phone: "123", priceCentavos: 10000, isPaid: false, cancelledAt: null,
+  phone: "123", priceCentavos: 10000, priceRate: "regular" as const, isPaid: false, cancelledAt: null,
   createdAt: new Date("2026-10-19T00:00:00Z"), updatedAt: new Date("2026-10-19T00:00:00Z") } satisfies RegistrationRow));
 const drafts: RegistrationDraft[] = items.map(item => ({ ...emptyRegistrationDraft, expectedUpdatedAt: item.updatedAt.toISOString(),
   paymentMethod: "bank" as const, amount: 10000, payerName: item.fullName, transactionReference: `TX-${item.id}` }));

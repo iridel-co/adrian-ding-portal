@@ -73,6 +73,8 @@ export const workshopTag = pgTable(
   One run of a workshop, on one day or on consecutive days (date to end_date).
   The same start and end times apply to each day, in Asia/Manila wall-clock time.
   Past is computed from end_date.
+  price_centavos is the regular rate. The optional early bird rate applies on the
+  Manila dates from early_bird_starts_on to early_bird_ends_on, both inclusive.
 */
 export const workshopSession = pgTable(
   "workshop_session",
@@ -91,6 +93,9 @@ export const workshopSession = pgTable(
     registrationCutoffAt: timestamp("registration_cutoff_at", { withTimezone: true }),
     priceCentavos: integer("price_centavos").notNull(),
     priceNote: text("price_note").default("").notNull(),
+    earlyBirdPriceCentavos: integer("early_bird_price_centavos"),
+    earlyBirdStartsOn: date("early_bird_starts_on"),
+    earlyBirdEndsOn: date("early_bird_ends_on"),
     capacity: integer("capacity").notNull(),
     status: sessionStatus("status").default("draft").notNull(),
     ...auditColumns()
@@ -102,6 +107,19 @@ export const workshopSession = pgTable(
     check("workshop_session_date_order", sql`${table.endDate} >= ${table.date}`),
     check("workshop_session_time_order", sql`${table.endTime} > ${table.startTime}`),
     check("workshop_session_capacity_positive", sql`${table.capacity} >= 1`),
-    check("workshop_session_price_non_negative", sql`${table.priceCentavos} >= 0`)
+    check("workshop_session_price_non_negative", sql`${table.priceCentavos} >= 0`),
+    check(
+      "workshop_session_early_bird_complete",
+      sql`(${table.earlyBirdPriceCentavos} IS NULL) = (${table.earlyBirdStartsOn} IS NULL)
+        AND (${table.earlyBirdStartsOn} IS NULL) = (${table.earlyBirdEndsOn} IS NULL)`
+    ),
+    check(
+      "workshop_session_early_bird_price",
+      sql`${table.earlyBirdPriceCentavos} > 0 AND ${table.earlyBirdPriceCentavos} < ${table.priceCentavos}`
+    ),
+    check(
+      "workshop_session_early_bird_range",
+      sql`${table.earlyBirdStartsOn} <= ${table.earlyBirdEndsOn} AND ${table.earlyBirdEndsOn} <= ${table.date}`
+    )
   ]
 );

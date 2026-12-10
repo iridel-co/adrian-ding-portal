@@ -45,7 +45,8 @@ function sessionQuery(db: Db) {
     workshopStatus: workshop.status, date: workshopSession.date, endDate: workshopSession.endDate,
     startTime: workshopSession.startTime, endTime: workshopSession.endTime, venueName: workshopSession.venueName,
     city: workshopSession.city, status: workshopSession.status, capacity: workshopSession.capacity, priceCentavos: workshopSession.priceCentavos,
-    counts: sessionCounts
+    earlyBirdPriceCentavos: workshopSession.earlyBirdPriceCentavos, earlyBirdStartsOn: workshopSession.earlyBirdStartsOn,
+    earlyBirdEndsOn: workshopSession.earlyBirdEndsOn, counts: sessionCounts
   }).from(workshopSession).innerJoin(workshop, eq(workshop.id, workshopSession.workshopId));
 }
 
@@ -80,7 +81,7 @@ export async function listRegistrations(db: Db, input: z.output<typeof registrat
     priceCentavos: registration.priceCentavos, createdAt: registration.createdAt };
   const rows = await db.select({
     id: registration.id, reference: registration.reference, fullName: registration.fullName, email: registration.email,
-    phone: registration.phone, priceCentavos: registration.priceCentavos, isPaid: registration.isPaid,
+    phone: registration.phone, priceCentavos: registration.priceCentavos, priceRate: registration.priceRate, isPaid: registration.isPaid,
     cancelledAt: registration.cancelledAt, createdAt: registration.createdAt, updatedAt: registration.updatedAt
   }).from(registration).where(and(
     eq(registration.workshopSessionId, input.workshopSessionId),

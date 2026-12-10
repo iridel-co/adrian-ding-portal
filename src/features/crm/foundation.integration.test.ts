@@ -1026,7 +1026,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   async function editSession(fixture: Awaited<ReturnType<typeof intakeFixture>>, changes: Record<string, unknown>) {
     const [row] = await db.select().from(workshopSession).where(eq(workshopSession.id, fixture.sessions[0]));
     const values = sessionSaveSchema.parse({ ...row, venueName: "Synthetic Room", city: "Cebu",
-      venueMapUrl: "", registrationCutoff: "", ...changes });
+      venueMapUrl: "", registrationCutoff: "", earlyBirdStartsOn: row.earlyBirdStartsOn ?? "",
+      earlyBirdEndsOn: row.earlyBirdEndsOn ?? "", ...changes });
     await updateSession(db, actor, { id: row.id, values });
   }
 
@@ -1075,6 +1076,30 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(job.payload.text).toContain("January 13, 2027");
     expect(job.payload.text).toContain("Updated Room");
     expect(job.payload.text).not.toContain("January 12, 2027");
+  });
+
+  it.each([
+    ["inside", "2026-10-16", 8000, "early_bird", "Amount to pay (early bird rate): ₱80"],
+    ["after", "2026-10-15", 10000, "regular", "Amount to pay: ₱100"]
+  ] as const)("saves the rate in effect for a registration %s the early bird range", async (_when, endsOn, price, rate, amount) => {
+    const fixture = await intakeFixture();
+    await editSession(fixture, { earlyBirdPriceCentavos: 8000, earlyBirdStartsOn: "2026-10-01", earlyBirdEndsOn: endsOn });
+    const key = randomUUID();
+    const result = await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now);
+    expect((await sql`select price_centavos, price_rate from registration where idempotency_key = ${key}`)[0])
+      .toEqual({ price_centavos: price, price_rate: rate });
+    const [job] = await sql`select payload from crm_email_job where id = ${result.jobs[0]}`;
+    expect(job.payload.text).toContain(amount);
+  });
+
+  it("keeps a saved registration's price and rate when staff change the early bird rate", async () => {
+    const fixture = await intakeFixture();
+    await editSession(fixture, { earlyBirdPriceCentavos: 8000, earlyBirdStartsOn: "2026-10-01", earlyBirdEndsOn: "2026-10-20" });
+    const key = randomUUID();
+    await saveRegistrationIntake(db, fixture.answers, key, registrationConfig, now);
+    await editSession(fixture, { earlyBirdPriceCentavos: 6000 });
+    expect((await sql`select price_centavos, price_rate from registration where idempotency_key = ${key}`)[0])
+      .toEqual({ price_centavos: 8000, price_rate: "early_bird" });
   });
 
   it("keeps the course code through a CMS edit that runs during intake", async () => {
