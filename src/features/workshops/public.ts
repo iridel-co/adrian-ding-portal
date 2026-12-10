@@ -4,6 +4,7 @@ import { and, asc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
 import { media, registration, taxonomyTerm, workshop, workshopSession, workshopTag } from "@/db/schema";
 import type { DbOrTx } from "@/features/shared/db-types";
 import { NotFoundError } from "@/features/shared/errors";
+import { earlyBirdState, GROUP_DISCOUNT_TIERS } from "@/features/sessions/pricing";
 import { toPrice, toPublicMedia } from "@/features/shared/public-api";
 import { hasSessionEnded, MANILA_TIME_ZONE, manilaToday } from "@/features/shared/time";
 import {
@@ -16,6 +17,27 @@ import {
 } from "@/features/shared/visibility";
 
 type SessionRow = typeof workshopSession.$inferSelect & { reserved: number };
+
+const PUBLIC_GROUP_DISCOUNTS = GROUP_DISCOUNT_TIERS.map(({ id, minApplicants, maxApplicants, percent }) => ({
+  id,
+  minApplicants,
+  maxApplicants,
+  percent
+}));
+
+function toPublicEarlyBird(session: SessionRow, now: Date) {
+  const { earlyBirdPriceCentavos, earlyBirdStartsOn, earlyBirdEndsOn } = session;
+  if (earlyBirdPriceCentavos === null || earlyBirdStartsOn === null || earlyBirdEndsOn === null) {
+    return null;
+  }
+
+  return {
+    price: toPrice(earlyBirdPriceCentavos, session.priceNote),
+    startsOn: earlyBirdStartsOn,
+    endsOn: earlyBirdEndsOn,
+    isActive: earlyBirdState(session, now) === "active"
+  };
+}
 
 export function toPublicSession(session: SessionRow, now: Date = new Date()) {
   return {
@@ -30,6 +52,8 @@ export function toPublicSession(session: SessionRow, now: Date = new Date()) {
     venueMapUrl: session.venueMapUrl,
     registrationCutoffAt: session.registrationCutoffAt?.toISOString() ?? null,
     price: toPrice(session.priceCentavos, session.priceNote),
+    earlyBird: toPublicEarlyBird(session, now),
+    groupDiscounts: PUBLIC_GROUP_DISCOUNTS,
     capacity: session.capacity,
     seatsLeft: Math.max(session.capacity - session.reserved, 0),
     status: session.status,

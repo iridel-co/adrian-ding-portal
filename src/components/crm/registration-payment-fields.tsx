@@ -3,17 +3,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { paymentMethod } from "@/db/schema/payments";
-import { paymentMethodLabels, type RegistrationDraft } from "@/features/crm/registration-presentation";
-import { formatPesos } from "@/features/shared/money";
+import { formatSavedPrice, paymentMethodLabels, type RegistrationDraft } from "@/features/crm/registration-presentation";
+import type { PriceRate } from "@/features/sessions/pricing";
 
 export function RegistrationPaymentFields({ registration, draft, updateDraft }: {
-  registration: { id: string; priceCentavos: number };
+  registration: { id: string; priceCentavos: number; priceRate: PriceRate };
   draft: RegistrationDraft;
   updateDraft: (patch: Partial<RegistrationDraft>) => void;
 }) {
   return <>
     <p className="text-sm">
-      Saved registration price: {formatPesos(registration.priceCentavos)}
+      Saved registration price: {formatSavedPrice(registration.priceCentavos, registration.priceRate)}
     </p>
     <div className="space-y-2">
       <Label htmlFor={`${registration.id}-payment-method`}>Payment method</Label>

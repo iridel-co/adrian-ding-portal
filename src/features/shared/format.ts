@@ -8,6 +8,11 @@ export function formatDate(date: string) {
   });
 }
 
+/* "Dec 15" from "2026-12-15". */
+export function formatMonthDay(date: string) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 /* "9:00 AM" from "09:00:00". */
 export function formatTime(time: string) {
   const [hours, minutes] = time.split(":").map(Number);

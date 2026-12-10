@@ -52,13 +52,14 @@ const record: Registration = {
   id: "12345678-abcd-4000-8000-123456789abc", workshopSessionId: "22345678-abcd-4000-8000-123456789abc",
   reference: "AD-PSW-0001", fullName: "Alice <script>unsafe</script>", email: "alice@example.invalid", phone: "+630000000000",
   occupation: "Sales manager", salaryRange: "Prefer not to say", city: "Cebu", consentAt: date,
-  priceCentavos: 650000, isPaid: false, paymentMethod: null, paidAmountCentavos: null, payerName: null,
+  priceCentavos: 650000, priceRate: "regular", isPaid: false, paymentMethod: null, paidAmountCentavos: null, payerName: null,
   providerTransactionReference: null, verifiedAt: null, verifiedBy: null, cancelledAt: null, cancelledBy: null,
   verifiedByName: null, cancelledByName: null, cancellationReason: null, createdAt: date, updatedAt: date,
   session: { id: "22345678-abcd-4000-8000-123456789abc", workshopId: "32345678-abcd-4000-8000-123456789abc",
     workshopTitle: "Practical Selling", courseCode: "PSW", workshopStatus: "draft", date: "2027-01-12", endDate: "2027-01-13",
     startTime: "09:00:00", endTime: "17:00:00", venueName: "Training Room", city: "Cebu", status: "open", capacity: 20,
-    priceCentavos: 650000, counts: { reserved: 18, remaining: 2, paid: 10, unpaid: 8, cancelled: 1 }, timeZone: "Asia/Manila" },
+    priceCentavos: 650000, earlyBirdPriceCentavos: null, earlyBirdStartsOn: null, earlyBirdEndsOn: null,
+    counts: { reserved: 18, remaining: 2, paid: 10, unpaid: 8, cancelled: 1 }, timeZone: "Asia/Manila" },
   emailJobs: [{ id: "e1", kind: CrmEmailKind.PaymentInstructions, state: CrmEmailState.Failed, attemptCount: 1,
     firstAttemptAt: date, lastAttemptAt: date, leaseExpiresAt: null, sentAt: null, lastErrorCode: "provider_error" }],
   history: [], historyHasMore: false
@@ -96,7 +97,7 @@ describe("Registration detail", () => {
   it("shows submitted information, run context and read-only email state with safe text", () => {
     const html = render();
     for (const text of ["AD-PSW-0001", "alice@example.invalid", "Sales manager", "Prefer not to say", "Consent recorded",
-      "Practical Selling", "Training Room", "₱6,500", "Payment has not been verified", "Payment information", "Attempt failed"])
+      "Practical Selling", "Training Room", "₱6,500 · Regular rate", "Payment has not been verified", "Payment information", "Attempt failed"])
       expect(html).toContain(text);
     expect(html).toContain("&lt;script&gt;unsafe&lt;/script&gt;");
     expect(html).not.toContain("<script>unsafe</script>");
@@ -109,6 +110,11 @@ describe("Registration detail", () => {
     expect(html).toContain("&quot;offset&quot;:50");
     expect(html).toContain("&quot;runOffset&quot;:100");
   });
+  it("names the early bird rate on the saved registration price", () => {
+    harness.result.data = { ...record, priceCentavos: 550000, priceRate: "early_bird" };
+    expect(render()).toContain("₱5,500 · Early bird rate");
+  });
+
   it("retains previous verification after correction and shows cancellation reason without actions", () => {
     harness.result.data = { ...record, paymentMethod: "bank", paidAmountCentavos: 0, payerName: "Alice", providerTransactionReference: "BANK-123",
       verifiedAt: date, verifiedBy: "staff", verifiedByName: "Sample Staff", cancelledAt: date, cancelledBy: "staff",

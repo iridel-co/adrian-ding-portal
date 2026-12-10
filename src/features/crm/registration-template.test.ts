@@ -104,3 +104,20 @@ it.each([1, 2, 3])("snapshots %i destinations with matching, uniquely named QR a
     }
   }
 });
+
+it("names the early bird rate on the amount to pay", async () => {
+  const payload = await registrationPaymentMessage(config,
+    { fullName: "Customer", email: "customer@company.test", reference: "AD-PSW-0043", priceCentavos: 550000, priceRate: "early_bird" },
+    { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" },
+    { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00:00", endTime: "17:00:00", venueName: "Training Room", city: "Cebu" },
+    [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png",
+      attachment: { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" } }]);
+  expect(payload.text).toContain("Amount to pay (early bird rate): ₱5,500");
+  expect(payload.html).toContain("Amount to pay (early bird rate)");
+});
+
+it("keeps the plain amount label for the regular rate", async () => {
+  const payload = await make();
+  expect(payload.text).toContain("Amount to pay: ₱6,500.5");
+  expect(payload.text).not.toContain("early bird");
+});

@@ -11,6 +11,7 @@ import { workshopSession } from "./workshops";
 export const corporateInquiryStatus = pgEnum("corporate_inquiry_status", [
   "INQUIRY", "TENTATIVE", "DEFINITE", "LOST", "SPAM"
 ]);
+export const registrationPriceRate = pgEnum("registration_price_rate", ["regular", "early_bird"]);
 export const crmEmailKind = pgEnum("crm_email_kind", CrmEmailKind);
 // "sent" means accepted by the provider, not delivered to the recipient's inbox.
 export const crmEmailState = pgEnum("crm_email_state", CrmEmailState);
@@ -129,6 +130,8 @@ export const registration = pgTable("registration", {
   city: text("city"),
   consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
   priceCentavos: integer("price_centavos").notNull(),
+  // The session rate in effect when the registration was accepted.
+  priceRate: registrationPriceRate("price_rate").default("regular").notNull(),
   isPaid: boolean("is_paid").default(false).notNull(),
   paymentMethod: paymentMethod("payment_method"),
   paidAmountCentavos: integer("paid_amount_centavos"),

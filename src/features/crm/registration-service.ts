@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { CrmEmailKind, crmEmailJob, crmSubmissionKey, registration, workshop, workshopSession } from "@/db/schema";
 import { publicMediaUrl, readPaymentQr } from "@/features/media/r2";
+import { quoteSession } from "@/features/sessions/pricing";
 import type { DbOrTx, Tx } from "@/features/shared/db-types";
 import { hasSessionStarted } from "@/features/shared/time";
 import { IntakeError, IntakeErrorCode } from "./errors";
@@ -43,10 +44,13 @@ export async function acceptRegistration(db: DbOrTx, data: RegistrationInput, ke
     }
     const reference = await allocateRegistrationReference(tx, courseCode);
     const { consent: _consent, ...answers } = data;
+    // Price from the locked session row at the acceptance instant, so a rate change cannot race the intake.
+    const quote = quoteSession(session, 1, acceptedAt);
     const [saved] = await tx.insert(registration).values({ ...answers, reference, idempotencyKey: key, payloadHash: hash,
-      priceCentavos: session.priceCentavos, consentAt: acceptedAt, createdAt: acceptedAt }).returning({ id: registration.id });
+      priceCentavos: quote.totalCentavos, priceRate: quote.rate, consentAt: acceptedAt, createdAt: acceptedAt })
+      .returning({ id: registration.id });
     await tx.insert(crmSubmissionKey).values({ key, payloadHash: hash, registrationId: saved.id });
-    const payload = await registrationPaymentMessage(config, { ...data, reference, priceCentavos: session.priceCentavos },
+    const payload = await registrationPaymentMessage(config, { ...data, reference, priceCentavos: quote.totalCentavos, priceRate: quote.rate },
       course, session, destinations.map((destination, index) => ({
         account: destination.account, qrUrl: destination.qrUrl, attachment: attachments[index]
       })));

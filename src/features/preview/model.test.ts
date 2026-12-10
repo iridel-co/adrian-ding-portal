@@ -44,6 +44,8 @@ const session: SessionPreviewSource = {
   venueMapUrl: "https://maps.example.com/marco-polo",
   priceCentavos: 1850000,
   priceNote: "",
+  earlyBirdPriceCentavos: null,
+  earlyBirdEndsOn: "",
   capacity: 25
 };
 
@@ -81,6 +83,27 @@ describe("buildWorkshopPreview", () => {
     expect(model.dateText).toContain("2026");
     expect(model.venueName).toBe("SEDA Ayala Center Cebu");
     expect(model.priceText).toBe("₱6,500");
+  });
+});
+
+describe("buildSessionPreview promos", () => {
+  it("shows the early bird price, its end date and the group tags", () => {
+    const model = buildSessionPreview(workshop, {
+      ...session,
+      earlyBirdPriceCentavos: 1_500_000,
+      earlyBirdEndsOn: "2026-12-15"
+    });
+
+    expect(model.earlyBirdPriceText).toBe("₱15,000");
+    expect(model.earlyBirdEndsText).toBe("Until Dec 15");
+    expect(model.groupDiscountTags).toEqual(["5% off for 5-9", "10% off for 10+"]);
+  });
+
+  it("shows no early bird price without an early bird rate", () => {
+    const model = buildSessionPreview(workshop, session);
+
+    expect(model.earlyBirdPriceText).toBeNull();
+    expect(model.earlyBirdEndsText).toBeNull();
   });
 });
 

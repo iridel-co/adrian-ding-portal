@@ -47,6 +47,24 @@ export const priceSchema = z
   })
   .meta({ id: "Price" });
 
+export const earlyBirdSchema = z
+  .object({
+    price: priceSchema,
+    startsOn: z.string().describe("YYYY-MM-DD, first Manila date of the early bird rate"),
+    endsOn: z.string().describe("YYYY-MM-DD, last Manila date of the early bird rate, inclusive"),
+    isActive: z.boolean().describe("Whether the early bird rate is in effect at response time")
+  })
+  .meta({ id: "EarlyBird" });
+
+export const groupDiscountSchema = z
+  .object({
+    id: z.enum(["small_group", "big_group"]),
+    minApplicants: z.number().int(),
+    maxApplicants: z.number().int().nullable().describe("Null means no upper limit"),
+    percent: z.number().describe("Discount on the rate in effect times the number of applicants")
+  })
+  .meta({ id: "GroupDiscount" });
+
 export const sessionSchema = z
   .object({
     id: z.string(),
@@ -59,7 +77,9 @@ export const sessionSchema = z
     city: z.string(),
     venueMapUrl: z.string().nullable(),
     registrationCutoffAt: z.string().nullable().describe("ISO 8601 instant"),
-    price: priceSchema,
+    price: priceSchema.describe("Regular rate"),
+    earlyBird: earlyBirdSchema.nullable(),
+    groupDiscounts: z.array(groupDiscountSchema),
     capacity: z.number().int(),
     seatsLeft: z.number().int().min(0).describe("Capacity minus non-cancelled registrations, including unpaid reservations; minimum zero"),
     status: z.enum(sessionStatus.enumValues),

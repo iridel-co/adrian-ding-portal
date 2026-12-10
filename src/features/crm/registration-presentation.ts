@@ -1,6 +1,8 @@
 import { CrmEmailKind } from "@/db/schema/crm-email-kind";
 import { CrmEmailState } from "@/db/schema/crm-email-state";
 import type { paymentMethod } from "@/db/schema/payments";
+import type { PriceRate } from "@/features/sessions/pricing";
+import { formatPesos } from "@/features/shared/money";
 import type { RegistrationAction } from "./registration-staff-schemas";
 import { canRetryEmail } from "./presentation";
 import { AccessErrorCode } from "@/lib/access-errors";
@@ -54,4 +56,11 @@ export const emptyRegistrationDraft: RegistrationDraft = {
   action: null, open: false, expectedIsPaid: false, expectedUpdatedAt: "", paymentMethod: "", amount: null,
   payerName: "", transactionReference: "", reason: "", validation: "", needsReview: false
 };
+export const priceRateLabels: Record<PriceRate, string> = { regular: "Regular rate", early_bird: "Early bird rate" };
+
+/* "₱5,500 · Early bird rate". */
+export function formatSavedPrice(priceCentavos: number, rate: PriceRate) {
+  return `${formatPesos(priceCentavos)} · ${priceRateLabels[rate]}`;
+}
+
 export const paymentMethodLabels: Record<typeof paymentMethod.enumValues[number], string> = { bank: "Bank transfer", gcash: "GCash", maya: "Maya" };

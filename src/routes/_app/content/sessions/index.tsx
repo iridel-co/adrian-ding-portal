@@ -8,6 +8,8 @@ import { ContentListPage, EmptyState, FilterSelect, FilterTabs } from "@/compone
 import { NewSessionDialog } from "@/components/cms/new-session-dialog";
 import { SessionCalendar } from "@/components/cms/session-calendar";
 import {
+  EARLY_BIRD_DISPLAY,
+  EARLY_BIRD_STATE_DISPLAY,
   PAST_DISPLAY,
   SESSION_STATUS_DISPLAY,
   StatusBadge
@@ -38,6 +40,7 @@ import { errorMessage } from "@/features/shared/error-message";
 import { formatDateRange, formatTimeRange } from "@/features/shared/format";
 import { formatPesos } from "@/features/shared/money";
 import { paginationSearchSchema, sortDirection } from "@/features/shared/pagination";
+import { earlyBirdState } from "@/features/sessions/pricing";
 import { sessionListSort } from "@/features/sessions/schemas";
 import { $setSessionStatus, type SessionListItem, sessionsQueryOptions } from "@/features/sessions/functions";
 import { allowedSessionTransitions, type SessionStatus } from "@/features/sessions/status";
@@ -247,12 +250,14 @@ function SessionList() {
                     </TableCell>
                     <TableCell className="hidden tabular-nums lg:table-cell">
                       {formatPesos(session.priceCentavos)}
+                      <EarlyBirdPrice session={session} />
                     </TableCell>
                     <TableCell className="hidden tabular-nums lg:table-cell">{session.capacity}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         <StatusBadge display={SESSION_STATUS_DISPLAY[session.status]} />
                         {session.isPast && <StatusBadge display={PAST_DISPLAY} />}
+                        {earlyBirdState(session) === "active" && <StatusBadge display={EARLY_BIRD_DISPLAY} />}
                       </div>
                     </TableCell>
                     <RowActions>
@@ -338,4 +343,18 @@ function useSessionActions(onDone: () => void) {
     </AlertDialog>
   );
   return { isBusy, choose, cancelDialog };
+}
+
+function EarlyBirdPrice({ session }: { session: SessionListItem }) {
+  const state = earlyBirdState(session);
+  if (state === null || session.earlyBirdPriceCentavos === null) return null;
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground">
+      <span className={state === "ended" ? "line-through" : undefined}>
+        Early bird {formatPesos(session.earlyBirdPriceCentavos)}
+      </span>
+      <StatusBadge display={EARLY_BIRD_STATE_DISPLAY[state]} />
+    </div>
+  );
 }

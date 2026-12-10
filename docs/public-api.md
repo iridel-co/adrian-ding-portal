@@ -139,6 +139,19 @@ Server-to-server calls ignore CORS.
 - `isRegistrationOpen` is `true` only when the status is `open` and the cutoff has not passed.
 - When `registrationCutoffAt` is `null`, the session start is the cutoff.
 
+### Workshop session promos
+
+- `price` is the regular rate.
+- `earlyBird` is `null` when the session has no early bird rate.
+- `earlyBird.startsOn` and `earlyBird.endsOn` are Manila dates, and both are inclusive.
+- `earlyBird.isActive` is `true` when the early bird rate is in effect at response time.
+- The response is cached for a short time, so near midnight compare today's Manila date with `startsOn` and `endsOn` as well.
+- `groupDiscounts` lists the fixed tiers: 5% off for 5-9 applicants and 10% off for 10+ applicants.
+- A group discount applies to the rate in effect times the number of applicants. The discount rounds half up to the centavo.
+- Show the regular rate and the early bird rate together while the session is listed.
+  Emphasize the early bird rate while it is active, and strike it through after `endsOn`.
+- The server picks the price when it accepts a registration. The website never sends a price.
+
 ## Corporate inquiries
 
 `POST /api/corporate-inquiries` is not under `/api/public/` because it writes data.
