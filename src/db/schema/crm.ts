@@ -253,11 +253,13 @@ export const crmSubmissionKey = pgTable("crm_submission_key", {
   payloadHash: text("payload_hash").notNull(),
   corporateInquiryId: uuid("corporate_inquiry_id").references(() => corporateInquiry.id, { onDelete: "restrict" }),
   registrationId: uuid("registration_id").references(() => registration.id, { onDelete: "restrict" }),
+  registrationBookingId: uuid("registration_booking_id").references(() => registrationBooking.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 }, (table) => [
   index("crm_submission_key_inquiry_idx").on(table.corporateInquiryId),
   index("crm_submission_key_registration_idx").on(table.registrationId),
-  check("crm_submission_key_one_owner", sql`(${table.corporateInquiryId} IS NOT NULL) <> (${table.registrationId} IS NOT NULL)`),
+  index("crm_submission_key_booking_idx").on(table.registrationBookingId),
+  check("crm_submission_key_one_owner", sql`num_nonnulls(${table.corporateInquiryId}, ${table.registrationId}, ${table.registrationBookingId}) = 1`),
   check("crm_submission_key_hash_sha256", sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`)
 ]);
 

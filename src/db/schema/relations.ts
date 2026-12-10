@@ -78,14 +78,16 @@ export const relations = defineRelations(
     },
     registrationBooking: {
       workshopSession: r.one.workshopSession({ from: r.registrationBooking.workshopSessionId, to: r.workshopSession.id }),
-      participants: r.many.registrationParticipant({ from: r.registrationBooking.id, to: r.registrationParticipant.bookingId })
+      participants: r.many.registrationParticipant({ from: r.registrationBooking.id, to: r.registrationParticipant.bookingId }),
+      submissionKeys: r.many.crmSubmissionKey({ from: r.registrationBooking.id, to: r.crmSubmissionKey.registrationBookingId })
     },
     registrationParticipant: {
       booking: r.one.registrationBooking({ from: r.registrationParticipant.bookingId, to: r.registrationBooking.id })
     },
     crmSubmissionKey: {
       registration: r.one.registration({ from: r.crmSubmissionKey.registrationId, to: r.registration.id }),
-      corporateInquiry: r.one.corporateInquiry({ from: r.crmSubmissionKey.corporateInquiryId, to: r.corporateInquiry.id })
+      corporateInquiry: r.one.corporateInquiry({ from: r.crmSubmissionKey.corporateInquiryId, to: r.corporateInquiry.id }),
+      registrationBooking: r.one.registrationBooking({ from: r.crmSubmissionKey.registrationBookingId, to: r.registrationBooking.id })
     },
     inhouseProgram: {
       image: r.one.media({ from: r.inhouseProgram.imageMediaId, to: r.media.id })
