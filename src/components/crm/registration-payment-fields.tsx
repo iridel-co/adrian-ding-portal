@@ -6,15 +6,14 @@ import { paymentMethod } from "@/db/schema/payments";
 import { formatSavedPrice, paymentMethodLabels, type RegistrationDraft } from "@/features/crm/registration-presentation";
 import type { PriceRate } from "@/features/sessions/pricing";
 
-export function RegistrationPaymentFields({ registration, draft, updateDraft }: {
+export function RegistrationPaymentFields({ registration, draft, updateDraft, priceLabel = "Saved registration price" }: {
   registration: { id: string; priceCentavos: number; priceRate: PriceRate };
   draft: RegistrationDraft;
   updateDraft: (patch: Partial<RegistrationDraft>) => void;
+  priceLabel?: string;
 }) {
   return <>
-    <p className="text-sm">
-      Saved registration price: {formatSavedPrice(registration.priceCentavos, registration.priceRate)}
-    </p>
+    <p className="text-sm">{priceLabel}: {formatSavedPrice(registration.priceCentavos, registration.priceRate)}</p>
     <div className="space-y-2">
       <Label htmlFor={`${registration.id}-payment-method`}>Payment method</Label>
       <Select
