@@ -925,7 +925,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const fixture = await groupIntakeFixture();
     const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
     const [booking] = await sql`select * from registration_booking where reference = ${accepted.response.reference!}`;
-    const [participant, pointPerson] = await sql`select * from registration_participant where booking_id = ${booking.id} order by position`;
+    const [pointPerson, participant] = await sql`select * from registration_participant where booking_id = ${booking.id} order by position`;
     const replacementInput = {
       bookingId: booking.id, participantId: participant.id, expectedUpdatedAt: booking.updated_at.toISOString(),
       fullName: "Replacement Participant", email: `${randomUUID()}@company.test`, phone: "+639199876543"
