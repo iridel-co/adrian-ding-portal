@@ -135,7 +135,8 @@ const sessionColumns = {
     where ${registration.workshopSessionId} = ${workshopSession.id}
       and ${registration.cancelledAt} is null)
     + (select coalesce(sum(${registrationBooking.participantCount}), 0) from ${registrationBooking}
-      where ${registrationBooking.workshopSessionId} = ${workshopSession.id})`.mapWith(Number)
+      where ${registrationBooking.workshopSessionId} = ${workshopSession.id}
+        and ${registrationBooking.cancelledAt} is null)`.mapWith(Number)
 };
 
 async function loadSessions(db: DbOrTx, workshopIds: string[], now: Date) {

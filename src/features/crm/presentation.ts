@@ -44,6 +44,7 @@ export const emailStateLabels: Record<string, string> = {
 const messages: Record<string, string> = {
   ...commonErrorMessages,
   [AccessErrorCode.StaffAccessRequired]: "Your account does not have inquiry access. Contact your portal administrator.",
+  [AccessErrorCode.AdminAccessRequired]: "This action is available only to portal administrators.",
   [AccessErrorCode.AccessUnavailable]: "Unable to check inquiry access. Try again.",
   [CrmErrorCode.Unavailable]: "Unable to load or save this inquiry. Try again.",
   [IntakeErrorCode.InquiryNotFound]: "This inquiry could not be found.",
@@ -59,5 +60,5 @@ export function inquiryErrorMessage(error: unknown) {
   return error instanceof Error && messages[error.message] ? messages[error.message] : fallbackErrorMessage;
 }
 export function isCrmAccessError(error: unknown) {
-  return error instanceof Error && [AccessErrorCode.Unauthorized, AccessErrorCode.StaffAccessRequired].some(code => code === error.message);
+  return error instanceof Error && [AccessErrorCode.Unauthorized, AccessErrorCode.StaffAccessRequired, AccessErrorCode.AdminAccessRequired].some(code => code === error.message);
 }

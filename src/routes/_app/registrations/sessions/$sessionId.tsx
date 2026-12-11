@@ -69,7 +69,7 @@ function RegistrationWorkspace() {
     filter: search.filter, search: search.search, sort: search.sort, direction: search.direction,
     offset: search.offset, limit: search.limit }), enabled: !overview && !!summary.data && !summary.isError });
   const groupRegistrations = useQuery({ ...groupRegistrationsQueryOptions({ workshopSessionId: sessionId,
-    filter: search.filter === "cancelled" ? "all" : search.filter, search: search.search, sort: "createdAt", direction: "desc", offset: 0, limit: 100 }),
+    filter: search.filter, search: search.search, sort: "createdAt", direction: "desc", offset: 0, limit: 100 }),
     enabled: !overview && !!summary.data && !summary.isError });
   const refresh = () => { void summary.refetch(); if (!overview) { void registrations.refetch(); void groupRegistrations.refetch(); } };
   const run = summary.data;
@@ -145,7 +145,7 @@ function RegistrationWorkspace() {
           {groupListState}
           {!groupRegistrations.isError && groupRegistrations.data && <section className="space-y-3" aria-labelledby="group-bookings-heading">
             <div><h2 id="group-bookings-heading" className="text-xl font-medium">Group bookings</h2>
-              <p className="text-sm text-muted-foreground">Point-person submissions reserve one seat per participant. Payment actions will be added in the group payment slice.</p></div>
+              <p className="text-sm text-muted-foreground">Point-person submissions reserve one seat per participant. Staff can confirm payment, cancel unpaid bookings, and administrators can replace listed participants.</p></div>
             <TableCard><GroupBookingRows items={groupRegistrations.data.items} /></TableCard>
           </section>}
         </TabsContent>}
@@ -237,7 +237,7 @@ function GroupBookingRows({ items }: { items: GroupBookingRow[] }) {
         <TableCell className="whitespace-normal"><Link to="/registrations/groups/$id" params={{ id: item.id }} className={tableRowLinkClass}>{item.pointPerson}</Link>
           <p className="mt-0.5 break-all text-muted-foreground">{item.pointPersonEmail}</p><p className="text-xs text-muted-foreground">{item.reference}</p></TableCell>
         <TableCell className="tabular-nums">{item.participantCount}</TableCell>
-        <TableCell><RegistrationStatus isPaid={item.isPaid} cancelledAt={null} /></TableCell>
+        <TableCell><RegistrationStatus isPaid={item.isPaid} cancelledAt={item.cancelledAt} /></TableCell>
         <TableCell className="tabular-nums"><div className="flex flex-wrap items-center gap-1.5">{formatPesos(item.totalPriceCentavos)}{item.priceRate === "early_bird" && <StatusBadge display={EARLY_BIRD_DISPLAY} />}</div></TableCell>
         <TableCell className="text-muted-foreground">{formatCrmTime(item.createdAt)}</TableCell>
       </TableRow>

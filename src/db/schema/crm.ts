@@ -149,9 +149,13 @@ export const registrationBooking = pgTable("registration_booking", {
   providerTransactionReference: text("provider_transaction_reference"),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verifiedBy: text("verified_by").references(() => user.id, { onDelete: "restrict" }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelledBy: text("cancelled_by").references(() => user.id, { onDelete: "restrict" }),
+  cancellationReason: text("cancellation_reason"),
   ...timestamps()
 }, (table) => [
   index("registration_booking_session_created_idx").on(table.workshopSessionId, table.createdAt, table.id),
+  index("registration_booking_active_session_idx").on(table.workshopSessionId, table.createdAt, table.id).where(sql`${table.cancelledAt} IS NULL`),
   check("registration_booking_reference_format", sql`${table.reference} ~ '^AD-[A-Z0-9]{2,8}-[0-9]{4,}$'`),
   check("registration_booking_payload_hash_sha256", sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`),
   check("registration_booking_participant_count", sql`${table.participantCount} >= 2`),
@@ -170,6 +174,11 @@ export const registrationBooking = pgTable("registration_booking", {
       AND ${table.payerName} IS NOT NULL AND btrim(${table.payerName}) <> ''
       AND ${table.providerTransactionReference} IS NOT NULL AND btrim(${table.providerTransactionReference}) <> ''
       AND ${table.verifiedAt} IS NOT NULL AND ${table.verifiedBy} IS NOT NULL)
+  `),
+  check("registration_booking_cancellation_consistent", sql`
+    (${table.cancelledAt} IS NULL AND ${table.cancelledBy} IS NULL AND ${table.cancellationReason} IS NULL)
+    OR (${table.cancelledAt} IS NOT NULL AND ${table.cancelledBy} IS NOT NULL AND NOT ${table.isPaid}
+      AND ${table.cancellationReason} IS NOT NULL AND btrim(${table.cancellationReason}) <> '')
   `)
 ]);
 

@@ -70,10 +70,15 @@ vi.mock("@/features/crm/staff", () => ({ changeInquiry: harness.crmCall, inquiry
 vi.mock("@/features/crm/registration-staff", () => ({ listRegistrationSessions: harness.registrationCall,
   registrationSessionDetail: harness.registrationCall, listRegistrations: harness.registrationCall,
   registrationDetail: harness.registrationCall, changeRegistration: harness.registrationCall, retryRegistrationEmail: harness.registrationCall }));
+vi.mock("@/features/crm/group-registration-staff", () => ({
+  listGroupRegistrations: harness.registrationCall, groupRegistrationDetail: harness.registrationCall,
+  changeGroupRegistration: harness.registrationCall, replaceGroupParticipant: harness.registrationCall,
+  retryGroupRegistrationEmail: harness.registrationCall
+}));
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ BETTER_AUTH_URL: "https://portal.test" }) }));
 import { RegistrationAction, registrationActionSchema } from "@/features/crm/registration-staff-schemas";
 import { $addInquiryContact, $editInquiryContact, $changeInquiry, $crmAccess, $listInquiries, $listRegistrationSessions, $getRegistrationSession,
-  $listRegistrations, $getRegistration, $changeRegistration, $retryRegistrationEmail } from "@/features/crm/functions";
+  $listRegistrations, $getRegistration, $changeRegistration, $retryRegistrationEmail, $replaceGroupParticipant } from "@/features/crm/functions";
 import { $listPaymentAccounts, $activatePaymentAccount, $deactivatePaymentAccount, $makePrimaryPaymentAccount,
   $archivePaymentAccount, $restorePaymentAccount, $createPaymentAccount, $updatePaymentAccount, $setPaymentSelection } from "@/features/crm/payment-accounts-functions";
 import { $getCrmContactSettings, $saveCrmContactSettings } from "@/features/crm/contact-settings-functions";
@@ -270,6 +275,16 @@ describe("Registered workshop staff functions", () => {
     harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
     await $changeRegistration({ data: markPaidInput });
     expect(harness.registrationCall.mock.calls[0][1]).toEqual({ id: "current-user", name: "Staff", email: "staff@company.test", role: "staff" });
+  });
+  it("allows only Admin to replace group participants", async () => {
+    const replacement = { bookingId: registrationId, participantId: registrationId, expectedUpdatedAt: markPaidInput.expectedUpdatedAt,
+      fullName: "Replacement Participant", email: "replacement@company.test", phone: "+639171234567" };
+    harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });
+    await expect($replaceGroupParticipant({ data: replacement })).rejects.toThrow("admin_access_required");
+    expect(harness.registrationCall).not.toHaveBeenCalled();
+    harness.identity!.email = "admin@company.test";
+    await $replaceGroupParticipant({ data: replacement });
+    expect(harness.registrationCall).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ role: "admin" }), replacement);
   });
   it("sends acknowledgment jobs after saving payment, hides internal job IDs and tolerates delivery failure", async () => {
     harness.request = new Request("https://portal.test/_server/action", { method: "POST", headers: { Origin: "https://portal.test" } });

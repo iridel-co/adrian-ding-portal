@@ -99,13 +99,13 @@ async function checkRegistration(tx: Tx, data: RegistrationInput, key: string, h
   const [groupDuplicate] = await tx.select({ id: registrationParticipant.id })
     .from(registrationParticipant)
     .innerJoin(registrationBooking, eq(registrationParticipant.bookingId, registrationBooking.id))
-    .where(and(eq(registrationBooking.workshopSessionId, session.id), eq(registrationParticipant.email, data.email)))
+    .where(and(eq(registrationBooking.workshopSessionId, session.id), isNull(registrationBooking.cancelledAt), eq(registrationParticipant.email, data.email)))
     .limit(1);
   if (groupDuplicate) throw new IntakeError(409, IntakeErrorCode.RegistrationAlreadyExists);
   const [seats] = await tx.select({ total: count() }).from(registration).where(active);
   const [groupSeats] = await tx.select({
     total: sql<number>`coalesce(sum(${registrationBooking.participantCount}), 0)::int`
-  }).from(registrationBooking).where(eq(registrationBooking.workshopSessionId, session.id));
+  }).from(registrationBooking).where(and(eq(registrationBooking.workshopSessionId, session.id), isNull(registrationBooking.cancelledAt)));
   if (seats.total + Number(groupSeats.total ?? 0) >= session.capacity) throw new IntakeError(409, IntakeErrorCode.SoldOut);
   const destinations = await readPaymentSelection(tx);
   if (!secureUrl.safeParse(course.primerVideoUrl).success) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);

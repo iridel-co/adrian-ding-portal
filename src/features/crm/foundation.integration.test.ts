@@ -31,7 +31,7 @@ import { acceptRegistration as saveRegistrationIntake } from "./registration-ser
 import { registrationSchema } from "./schemas";
 import { acceptGroupRegistration } from "./group-registration-service";
 import { groupRegistrationContractSchema } from "./registration-pricing";
-import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations } from "./group-registration-staff";
+import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations, replaceGroupParticipant } from "./group-registration-staff";
 import { acceptCorporateInquiry } from "./service";
 import { corporateInquirySchema } from "./schemas";
 import { corporateInquiryV2Schema, inquiryContactSchema } from "./schemas";
@@ -892,6 +892,58 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(stale).toMatchObject({ status: 409, code: "registration_status_changed" });
     expect((await sql`select state, last_error_code from crm_email_job where id = ${accepted.jobs[0]}`)[0])
       .toMatchObject({ state: "skipped", last_error_code: "payment_instructions_obsolete" });
+  });
+
+  it("cancels an unpaid group booking, releases every seat and suppresses payment instructions", async () => {
+    const fixture = await groupIntakeFixture(3);
+    const key = randomUUID();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now);
+    const [booking] = await sql`select * from registration_booking where idempotency_key = ${key}`;
+    const input = groupRegistrationActionSchema.parse({ id: booking.id, action: RegistrationAction.Cancel,
+      expectedIsPaid: false, expectedUpdatedAt: booking.updated_at.toISOString(), reason: "Point person withdrew the group booking" });
+    const changed = await changeGroupRegistration(db, actor, input, registrationConfig);
+    expect(changed).toMatchObject({ changed: true, isPaid: false });
+    expect(changed.cancelledAt).toBeInstanceOf(Date);
+    expect((await registrationSessionDetail(db, fixture.sessions[0])).counts)
+      .toEqual({ reserved: 0, remaining: 3, paid: 0, unpaid: 0, cancelled: 3 });
+    expect((await sql`select cancelled_by, cancellation_reason, is_paid from registration_booking where id = ${booking.id}`)[0])
+      .toMatchObject({ cancelled_by: actor.id, cancellation_reason: "Point person withdrew the group booking", is_paid: false });
+    expect((await sql`select state, last_error_code from crm_email_job where id = ${accepted.jobs[0]}`)[0])
+      .toEqual({ state: "skipped", last_error_code: "payment_instructions_obsolete" });
+    const capture = vi.fn<EmailTransport>(async () => ({ id: "should-not-send" }));
+    await sendEmailJob(db, accepted.jobs[0], "unused", capture);
+    expect(capture).not.toHaveBeenCalled();
+    expect((await listGroupRegistrations(db, groupRegistrationListSchema.parse({ workshopSessionId: fixture.sessions[0], filter: "active" }))).items).toHaveLength(0);
+    expect((await listGroupRegistrations(db, groupRegistrationListSchema.parse({ workshopSessionId: fixture.sessions[0], filter: "cancelled" }))).items).toHaveLength(1);
+    const detail = await groupRegistrationDetail(db, booking.id);
+    expect(detail.cancellationReason).toBe("Point person withdrew the group booking");
+    expect(detail.history.some(entry => entry.changes.cancelledAt?.to !== undefined)).toBe(true);
+    await expect(acceptGroupRegistration(db, fixture.answers, randomUUID(), now)).resolves.toMatchObject({ response: { accepted: true } });
+  });
+
+  it("lets administrators replace a listed participant without changing group accounting", async () => {
+    const fixture = await groupIntakeFixture();
+    const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), now);
+    const [booking] = await sql`select * from registration_booking where reference = ${accepted.response.reference!}`;
+    const [pointPerson, participant] = await sql`select * from registration_participant where booking_id = ${booking.id} order by position`;
+    const replacementInput = {
+      bookingId: booking.id, participantId: participant.id, expectedUpdatedAt: booking.updated_at.toISOString(),
+      fullName: "Replacement Participant", email: `${randomUUID()}@company.test`, phone: "+639199876543"
+    };
+    const replaced = await replaceGroupParticipant(db, actor, replacementInput);
+    expect(replaced.changed).toBe(true);
+    expect(replaced.participant).toMatchObject({ id: participant.id, position: participant.position, fullName: "Replacement Participant", email: replacementInput.email, phone: replacementInput.phone });
+    const [after] = await sql`select participant_count, price_rate, total_price_centavos, updated_at from registration_booking where id = ${booking.id}`;
+    expect(after).toMatchObject({ participant_count: 3, price_rate: "regular", total_price_centavos: 30000 });
+    expect(after.updated_at.getTime()).toBeGreaterThan(booking.updated_at.getTime());
+    expect((await sql`select full_name, email, phone from registration_participant where id = ${participant.id}`)[0])
+      .toEqual({ full_name: replacementInput.fullName, email: replacementInput.email, phone: replacementInput.phone });
+    const detail = await groupRegistrationDetail(db, booking.id);
+    expect(detail.history.some(entry => entry.changes.participantReplaced?.to)).toBe(true);
+    await expect(replaceGroupParticipant(db, actor, { ...replacementInput, participantId: pointPerson.id, expectedUpdatedAt: after.updated_at.toISOString() }))
+      .rejects.toMatchObject({ code: "registration_status_changed" });
+    await expect(replaceGroupParticipant(db, actor, { ...replacementInput, participantId: participant.id, email: pointPerson.email, expectedUpdatedAt: after.updated_at.toISOString() }))
+      .rejects.toMatchObject({ code: "registration_already_exists" });
   });
 
   it("counts group participants with individual reservations when enforcing capacity", async () => {
