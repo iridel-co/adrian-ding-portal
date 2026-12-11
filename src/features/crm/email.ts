@@ -64,7 +64,9 @@ export async function sendEmailJob(db: DbOrTx, id: string, apiKey: string,
       return null;
     }
     if ((job.registrationId && (!owner || owner.cancelledAt !== null || (job.kind === CrmEmailKind.PaymentInstructions && owner.isPaid)))
-      || (job.registrationBookingId && (!bookingOwner || (job.kind === CrmEmailKind.PaymentInstructions && bookingOwner.isPaid)))) {
+      || (job.registrationBookingId && (!bookingOwner || bookingOwner.cancelledAt !== null
+        || (job.kind === CrmEmailKind.PaymentInstructions && bookingOwner.isPaid)
+        || (job.kind === CrmEmailKind.PaymentAcknowledgment && !bookingOwner.isPaid)))) {
       await tx.update(crmEmailJob).set({ state: CrmEmailState.Skipped, leaseExpiresAt: null, lastErrorCode: job.kind === CrmEmailKind.PaymentInstructions ? EmailDeliveryErrorCode.PaymentInstructionsObsolete : EmailDeliveryErrorCode.PaymentAcknowledgmentObsolete })
         .where(eq(crmEmailJob.id, id));
       return null;

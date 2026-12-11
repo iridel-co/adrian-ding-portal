@@ -30,11 +30,17 @@ const historyChangesSchema = z.object({
 });
 
 const groupReserved = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
-  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}), 0)`;
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}
+    and ${registrationBooking.cancelledAt} is null), 0)`;
 const groupPaid = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
-  where ${registrationBooking.workshopSessionId} = ${workshopSession.id} and ${registrationBooking.isPaid}), 0)`;
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}
+    and ${registrationBooking.cancelledAt} is null and ${registrationBooking.isPaid}), 0)`;
 const groupUnpaid = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
-  where ${registrationBooking.workshopSessionId} = ${workshopSession.id} and not ${registrationBooking.isPaid}), 0)`;
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}
+    and ${registrationBooking.cancelledAt} is null and not ${registrationBooking.isPaid}), 0)`;
+const groupCancelled = sql<number>`coalesce((select sum(${registrationBooking.participantCount}) from ${registrationBooking}
+  where ${registrationBooking.workshopSessionId} = ${workshopSession.id}
+    and ${registrationBooking.cancelledAt} is not null), 0)`;
 
 const sessionCounts = sql<{ reserved: number; remaining: number; paid: number; unpaid: number; cancelled: number }>`(
       select jsonb_build_object(
@@ -42,7 +48,7 @@ const sessionCounts = sql<{ reserved: number; remaining: number; paid: number; u
         'remaining', greatest(${workshopSession.capacity} - count(*) filter (where ${registration.cancelledAt} is null) - ${groupReserved}, 0),
         'paid', count(*) filter (where ${registration.cancelledAt} is null and ${registration.isPaid}) + ${groupPaid},
         'unpaid', count(*) filter (where ${registration.cancelledAt} is null and not ${registration.isPaid}) + ${groupUnpaid},
-        'cancelled', count(*) filter (where ${registration.cancelledAt} is not null)
+        'cancelled', count(*) filter (where ${registration.cancelledAt} is not null) + ${groupCancelled}
       ) from ${registration} where ${registration.workshopSessionId} = ${workshopSession.id}
     )`;
 

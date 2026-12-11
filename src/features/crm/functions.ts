@@ -74,7 +74,7 @@ export const $getRegistration = createServerFn({ method: "GET" }).middleware([st
   .validator(registrationDetailSchema).handler(({ data }) => staffAction(() => registrationDetail(getDb(), data.id, data)));
 
 export const $getGroupRegistration = createServerFn({ method: "GET" }).middleware([staffMiddleware])
-  .validator(groupRegistrationDetailSchema).handler(({ data }) => staffAction(() => groupRegistrationDetail(getDb(), data.id)));
+  .validator(groupRegistrationDetailSchema).handler(({ data }) => staffAction(() => groupRegistrationDetail(getDb(), data.id, data.historyOffset)));
 
 export const $changeGroupRegistration = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(groupRegistrationActionSchema).handler(({ data, context }) => staffAction(async () => {

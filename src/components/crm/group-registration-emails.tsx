@@ -26,7 +26,7 @@ const deliveryMessages: Record<string, string> = {
 };
 
 export function GroupRegistrationEmails({ booking, onChanged, onAccessError }: {
-  booking: Pick<GroupBooking, "id" | "isPaid" | "emailJobs">;
+  booking: Pick<GroupBooking, "id" | "isPaid" | "cancelledAt" | "emailJobs">;
   onChanged: () => void;
   onAccessError: (error: Error) => void;
 }) {
@@ -52,7 +52,7 @@ export function GroupRegistrationEmails({ booking, onChanged, onAccessError }: {
     },
     onSettled: () => { submitting.current = false; }
   });
-  const registration = { isPaid: booking.isPaid, cancelledAt: null };
+  const registration = { isPaid: booking.isPaid, cancelledAt: booking.cancelledAt };
   const jobs = booking.emailJobs.filter(job => job.kind === CrmEmailKind.PaymentInstructions || job.kind === CrmEmailKind.PaymentAcknowledgment);
   const selectedJob = jobs.find(job => job.id === selected);
   const available = !!selectedJob && canRetryRegistrationEmail(selectedJob, registration);

@@ -1,9 +1,9 @@
 import "@tanstack/react-start/server-only";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { CrmEmailKind, CrmEmailState, crmEmailJob, registrationBooking, registrationParticipant, user, workshop, workshopSession } from "@/db/schema";
+import { CrmEmailKind, CrmEmailState, activityLog, crmEmailJob, registrationBooking, registrationParticipant, user, workshop, workshopSession } from "@/db/schema";
 import type { Db } from "@/db";
 import { diffChanges, logActivity } from "@/features/shared/audit";
 import type { PortalActor } from "@/lib/access";
@@ -15,18 +15,24 @@ import type { groupRegistrationActionSchema, groupRegistrationListSchema } from 
 
 const pointPerson = alias(registrationParticipant, "group_point_person");
 const verifier = alias(user, "group_verifier");
+const canceller = alias(user, "group_canceller");
 const emailFields = {
   id: crmEmailJob.id, kind: crmEmailJob.kind, state: crmEmailJob.state, attemptCount: crmEmailJob.attemptCount,
   firstAttemptAt: crmEmailJob.firstAttemptAt, lastAttemptAt: crmEmailJob.lastAttemptAt,
   leaseExpiresAt: crmEmailJob.leaseExpiresAt, sentAt: crmEmailJob.sentAt, lastErrorCode: crmEmailJob.lastErrorCode
 };
 
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+type HistoryChanges = Record<string, { from: JsonValue; to: JsonValue }>;
+const historyChangesSchema = z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() }));
+const groupStatus = sql<string>`case when ${registrationBooking.cancelledAt} is not null then 'Cancelled' when ${registrationBooking.isPaid} then 'Paid' else 'Unpaid' end`;
+
 export async function listGroupRegistrations(db: Db, input: z.output<typeof groupRegistrationListSchema>) {
   const pattern = `%${escapeLike(input.search)}%`;
   const order = input.direction === "asc" ? asc : desc;
   const columns = {
     pointPerson: pointPerson.fullName,
-    status: registrationBooking.isPaid,
+    status: groupStatus,
     participantCount: registrationBooking.participantCount,
     totalPriceCentavos: registrationBooking.totalPriceCentavos,
     createdAt: registrationBooking.createdAt
@@ -40,6 +46,7 @@ export async function listGroupRegistrations(db: Db, input: z.output<typeof grou
     priceRate: registrationBooking.priceRate,
     totalPriceCentavos: registrationBooking.totalPriceCentavos,
     isPaid: registrationBooking.isPaid,
+    cancelledAt: registrationBooking.cancelledAt,
     createdAt: registrationBooking.createdAt,
     updatedAt: registrationBooking.updatedAt
   }).from(registrationBooking).innerJoin(pointPerson, and(
@@ -47,8 +54,10 @@ export async function listGroupRegistrations(db: Db, input: z.output<typeof grou
     eq(pointPerson.role, "point_person")
   )).where(and(
     eq(registrationBooking.workshopSessionId, input.workshopSessionId),
-    input.filter === "unpaid" ? eq(registrationBooking.isPaid, false) : undefined,
-    input.filter === "paid" ? eq(registrationBooking.isPaid, true) : undefined,
+    input.filter === "active" ? isNull(registrationBooking.cancelledAt) : undefined,
+    input.filter === "unpaid" ? and(isNull(registrationBooking.cancelledAt), eq(registrationBooking.isPaid, false)) : undefined,
+    input.filter === "paid" ? and(isNull(registrationBooking.cancelledAt), eq(registrationBooking.isPaid, true)) : undefined,
+    input.filter === "cancelled" ? sql`${registrationBooking.cancelledAt} is not null` : undefined,
     input.search ? or(
       ilike(registrationBooking.reference, pattern),
       ilike(pointPerson.fullName, pattern),
@@ -59,7 +68,7 @@ export async function listGroupRegistrations(db: Db, input: z.output<typeof grou
   return { items, hasMore };
 }
 
-export async function groupRegistrationDetail(db: Db, id: string) {
+export async function groupRegistrationDetail(db: Db, id: string, historyOffset = 0) {
   const [booking] = await db.select({
     id: registrationBooking.id,
     workshopSessionId: registrationBooking.workshopSessionId,
@@ -79,6 +88,9 @@ export async function groupRegistrationDetail(db: Db, id: string) {
     providerTransactionReference: registrationBooking.providerTransactionReference,
     verifiedAt: registrationBooking.verifiedAt,
     verifiedByName: verifier.name,
+    cancelledAt: registrationBooking.cancelledAt,
+    cancelledByName: canceller.name,
+    cancellationReason: registrationBooking.cancellationReason,
     createdAt: registrationBooking.createdAt,
     updatedAt: registrationBooking.updatedAt,
     workshopTitle: workshop.title,
@@ -95,6 +107,7 @@ export async function groupRegistrationDetail(db: Db, id: string) {
     .innerJoin(workshopSession, eq(workshopSession.id, registrationBooking.workshopSessionId))
     .innerJoin(workshop, eq(workshop.id, workshopSession.workshopId))
     .leftJoin(verifier, eq(verifier.id, registrationBooking.verifiedBy))
+    .leftJoin(canceller, eq(canceller.id, registrationBooking.cancelledBy))
     .where(eq(registrationBooking.id, id));
   if (!booking) throw new IntakeError(404, IntakeErrorCode.RegistrationNotFound);
   const participants = await db.select({
@@ -112,7 +125,11 @@ export async function groupRegistrationDetail(db: Db, id: string) {
     .orderBy(asc(registrationParticipant.position));
   const emailJobs = await db.select(emailFields).from(crmEmailJob)
     .where(eq(crmEmailJob.registrationBookingId, id)).orderBy(asc(crmEmailJob.kind));
-  return { ...booking, participants, emailJobs, timeZone: "Asia/Manila" };
+  const historyRows = await db.select({ id: activityLog.id, action: activityLog.action, createdAt: activityLog.createdAt, changes: activityLog.changes })
+    .from(activityLog).where(and(eq(activityLog.entityType, "registration_booking"), eq(activityLog.entityId, id)))
+    .orderBy(desc(activityLog.createdAt), desc(activityLog.id)).limit(20).offset(historyOffset);
+  const history = historyRows.map(entry => ({ ...entry, changes: JSON.parse(JSON.stringify(historyChangesSchema.parse(entry.changes))) as HistoryChanges }));
+  return { ...booking, participants, emailJobs, history, historyOffset, historyHasMore: historyRows.length === 20, timeZone: "Asia/Manila" };
 }
 
 export async function changeGroupRegistration(
@@ -124,13 +141,36 @@ export async function changeGroupRegistration(
   return db.transaction(async tx => {
     await tx.execute(sql`set local lock_timeout = '5s'`);
     await tx.execute(sql`set local statement_timeout = '10s'`);
+    const [lookup] = await tx.select({ workshopSessionId: registrationBooking.workshopSessionId })
+      .from(registrationBooking).where(eq(registrationBooking.id, input.id));
+    if (!lookup) throw new IntakeError(404, IntakeErrorCode.RegistrationNotFound);
+    const [lockedSession] = await tx.select({ id: workshopSession.id }).from(workshopSession)
+      .where(eq(workshopSession.id, lookup.workshopSessionId)).for("update");
+    if (!lockedSession) throw new IntakeError(404, IntakeErrorCode.RegistrationSessionNotFound);
     const [before] = await tx.select().from(registrationBooking)
       .where(eq(registrationBooking.id, input.id)).for("update");
     if (!before) throw new IntakeError(404, IntakeErrorCode.RegistrationNotFound);
     if (before.isPaid !== input.expectedIsPaid || before.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
       throw new IntakeError(409, IntakeErrorCode.RegistrationStatusChanged);
     }
+    if (before.cancelledAt) throw new IntakeError(409, IntakeErrorCode.RegistrationCancelled);
     if (before.isPaid) throw new IntakeError(409, IntakeErrorCode.RegistrationStatusChanged);
+
+    const updatedAt = sql`greatest(clock_timestamp(), ${registrationBooking.updatedAt} + interval '1 millisecond')`;
+    if (input.action === "cancel") {
+      const [after] = await tx.update(registrationBooking).set({
+        cancelledAt: sql`clock_timestamp()`,
+        cancelledBy: actor.id,
+        cancellationReason: input.reason,
+        updatedAt
+      }).where(eq(registrationBooking.id, input.id)).returning();
+      await tx.update(crmEmailJob).set({ state: CrmEmailState.Skipped, leaseExpiresAt: null, lastErrorCode: EmailDeliveryErrorCode.PaymentInstructionsObsolete })
+        .where(and(eq(crmEmailJob.registrationBookingId, input.id), eq(crmEmailJob.kind, CrmEmailKind.PaymentInstructions),
+          sql`${crmEmailJob.state} in (${CrmEmailState.Pending}, ${CrmEmailState.Failed})`));
+      await logActivity(tx, { userId: actor.id, action: "status_change", entityType: "registration_booking", entityId: input.id,
+        changes: { ...diffChanges(before, after), actor: { from: null, to: { id: actor.id, name: actor.name, email: actor.email } } } });
+      return { changed: true, isPaid: after.isPaid, cancelledAt: after.cancelledAt, updatedAt: after.updatedAt, jobs: [] as string[] };
+    }
 
     const [session] = await tx.select({
       date: workshopSession.date, endDate: workshopSession.endDate, startTime: workshopSession.startTime,
@@ -144,7 +184,6 @@ export async function changeGroupRegistration(
     const [point] = participants.filter(participant => participant.role === "point_person");
     if (!point) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
 
-    const updatedAt = sql`greatest(clock_timestamp(), ${registrationBooking.updatedAt} + interval '1 millisecond')`;
     const [after] = await tx.update(registrationBooking).set({
       isPaid: true,
       paymentMethod: input.paymentMethod,

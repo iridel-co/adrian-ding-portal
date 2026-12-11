@@ -120,7 +120,7 @@ export async function acceptGroupRegistration(
     const [groupDuplicate] = await tx.select({ id: registrationParticipant.id })
       .from(registrationParticipant)
       .innerJoin(registrationBooking, eq(registrationParticipant.bookingId, registrationBooking.id))
-      .where(and(eq(registrationBooking.workshopSessionId, session.id), inArray(registrationParticipant.email, emails)))
+      .where(and(eq(registrationBooking.workshopSessionId, session.id), isNull(registrationBooking.cancelledAt), inArray(registrationParticipant.email, emails)))
       .limit(1);
     if (individualDuplicate || groupDuplicate) {
       throw new IntakeError(409, IntakeErrorCode.RegistrationAlreadyExists);
@@ -130,7 +130,7 @@ export async function acceptGroupRegistration(
     const [individualSeats] = await tx.select({ total: count() }).from(registration).where(activeIndividual);
     const [groupSeats] = await tx.select({
       total: sql<number>`coalesce(sum(${registrationBooking.participantCount}), 0)::int`
-    }).from(registrationBooking).where(eq(registrationBooking.workshopSessionId, session.id));
+    }).from(registrationBooking).where(and(eq(registrationBooking.workshopSessionId, session.id), isNull(registrationBooking.cancelledAt)));
     const occupiedSeats = individualSeats.total + Number(groupSeats.total ?? 0);
     if (occupiedSeats + participantCount > session.capacity) {
       throw new IntakeError(409, IntakeErrorCode.SoldOut);
