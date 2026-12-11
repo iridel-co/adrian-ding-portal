@@ -16,7 +16,7 @@ const row = {
   phone: "",
   footerTopics: [],
   corporatePrimerVideoUrl: null,
-  corporatePrimerBlurb: "",
+  corporatePrimerBlurb: "Saved corporate blurb",
   socialLinks: [],
   stats: [
     { value: "20+", label: "Years", pages: ["home" as const, "about" as const] },
@@ -42,6 +42,11 @@ describe("toPublicProfile", () => {
     expect(profile.headline).toBe("");
     expect(profile.stats).toEqual([]);
     expect(profile.portrait).toBeNull();
+  });
+
+  it("returns an empty corporate primer blurb even when one is saved", () => {
+    const profile = toPublicProfile({ ...row, corporatePrimerVideoUrl: "https://video.company.test/corporate" }, mediaFor);
+    expect(profile.corporatePrimer).toEqual({ videoUrl: "https://video.company.test/corporate", blurb: "" });
   });
 
   it("keeps only the stats for the requested page", () => {

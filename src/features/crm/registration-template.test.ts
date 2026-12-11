@@ -2,9 +2,10 @@ import { expect, it } from "vitest";
 import { registrationAcknowledgmentMessage, registrationPaymentMessage, registrationMessageHasPlaceholders, PAYMENT_PROOF_INSTRUCTION } from "./registration-template";
 const config = { EMAIL_FROM: "Team <team@company.test>", EMAIL_REPLY_TO: "registrations@company.test",
   REGISTRATION_PAYMENT_ACCOUNT_ID: "synthetic", REGISTRATION_EMAIL_ENABLED: false, RESEND_API_KEY: "" };
+const workshopRow = { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" };
 const make = (date = "2027-01-12", endDate = "2027-01-13") => registrationPaymentMessage(config,
   { fullName: '<script>alert("x")</script>', email: "registrant@company.test", reference: "AD-PSW-0042", priceCentavos: 650050 },
-  { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" },
+  workshopRow,
   { date, endDate, startTime: "09:00:00", endTime: "17:00:00", venueName: "Training Room", city: "Cebu" },
   [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png",
   attachment: { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" } }]);
@@ -17,6 +18,12 @@ it("includes the saved amount, reference, schedule, destination, QR and primer w
   expect(payload.attachments?.[0].content).toBe("saved-base64");
   expect(payload.text).not.toMatch(/expir|waiting list/i);
   expect(registrationMessageHasPlaceholders(payload)).toBe(false);
+});
+it("links the primer video without the stored primer blurb", async () => {
+  const payload = await make();
+  expect(payload.html).toContain("Watch the workshop primer");
+  expect(payload.text).not.toContain(workshopRow.primerBlurb);
+  expect(payload.html).not.toContain(workshopRow.primerBlurb);
 });
 it("escapes customer content in HTML and identifies local placeholders", async () => {
   const payload = await make();
@@ -92,7 +99,7 @@ it.each([1, 2, 3])("snapshots %i destinations with matching, uniquely named QR a
   }));
   const payload = await registrationPaymentMessage(config,
     { fullName: "Test", email: "customer@company.test", reference: "AD-TEST-0001", priceCentavos: 10000 },
-    { title: "Test workshop", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Read first" },
+    { title: "Test workshop", primerVideoUrl: "https://video.company.test/primer" },
     { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00", endTime: "17:00", venueName: "Office", city: "Cebu" }, destinations);
   expect(payload.attachments).toEqual(destinations.map((destination, index) => ({ ...destination.attachment, filename: `payment-qr-${index + 1}.png` })));
   expect(payload.html).toContain(`<strong>${PAYMENT_PROOF_INSTRUCTION}</strong>`);
@@ -111,7 +118,7 @@ it.each([1, 2, 3])("snapshots %i destinations with matching, uniquely named QR a
 it("names the early bird rate on the amount to pay", async () => {
   const payload = await registrationPaymentMessage(config,
     { fullName: "Customer", email: "customer@company.test", reference: "AD-PSW-0043", priceCentavos: 550000, priceRate: "early_bird" },
-    { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" },
+    workshopRow,
     { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00:00", endTime: "17:00:00", venueName: "Training Room", city: "Cebu" },
     [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png",
       attachment: { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" } }]);

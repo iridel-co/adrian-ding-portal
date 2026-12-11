@@ -87,6 +87,10 @@ export const sessionSchema = z
   })
   .meta({ id: "Session" });
 
+const deprecatedBlurbSchema = z
+  .string()
+  .meta({ deprecated: true, description: "Deprecated. Always an empty string. A later release removes this field." });
+
 export const profileSchema = z
   .object({
     headline: z.string(),
@@ -127,7 +131,7 @@ export const profileSchema = z
         logo: mediaSchema.nullable()
       })
     ),
-    corporatePrimer: z.object({ videoUrl: z.string().nullable(), blurb: z.string() })
+    corporatePrimer: z.object({ videoUrl: z.string().nullable(), blurb: deprecatedBlurbSchema })
   })
   .meta({ id: "Profile" });
 
@@ -158,7 +162,7 @@ export const workshopDetailSchema = z
     format: z.string(),
     heroImage: mediaSchema.nullable(),
     primerVideoUrl: z.string().nullable(),
-    primerBlurb: z.string(),
+    primerBlurb: deprecatedBlurbSchema,
     defaultVenue: z.object({ name: z.string(), city: z.string(), mapUrl: z.string().nullable() }),
     defaultPrice: priceSchema.nullable(),
     defaultCapacity: z.number().int().nullable(),

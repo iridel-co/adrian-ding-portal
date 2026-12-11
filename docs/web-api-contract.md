@@ -337,6 +337,7 @@ before adding any webhook. POST always checks current registration conditions.
 | Corporate `inquiry-form.tsx` | Submit structured date fields, bot token and retry key. Replace the local-only redirect with accepted-response handling. |
 | Registered page and `_lib/handoff.ts` | Retain the issued reference when present; support generic acceptance and missing local handoff without claiming a new registration. |
 | Registered payment copy | Remove 48-hour expiry, waitlist, fabricated seat counts and name-based payment reference. The API supplies no payment QR/account for this page; direct users to emailed instructions unless separately approved website content is provided. |
+| Workshop primer and corporate primer | Remove the blurb text. `primerBlurb` and `corporatePrimer.blurb` are deprecated and always `""`. Keep the primer video. |
 | Gallery pages and unrelated editorial sections | Remain web-owned; no gallery endpoint or CMS record is defined by this contract. |
 
 Before release, verify on the integrated website: both accepted registration

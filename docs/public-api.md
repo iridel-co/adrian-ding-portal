@@ -152,6 +152,18 @@ Server-to-server calls ignore CORS.
   Emphasize the early bird rate while it is active, and strike it through after `endsOn`.
 - The server picks the price when it accepts a registration. The website never sends a price.
 
+### Deprecated fields
+
+| Field | Endpoint | Value |
+| --- | --- | --- |
+| `primerBlurb` | `GET /api/public/workshops/:slug` | Always `""` |
+| `corporatePrimer.blurb` | `GET /api/public/profile` | Always `""` |
+
+The CMS no longer has primer blurbs.
+Stop reading these fields.
+A later release removes them.
+The primer video fields `primerVideoUrl` and `corporatePrimer.videoUrl` are not affected.
+
 ## Corporate inquiries
 
 `POST /api/corporate-inquiries` is not under `/api/public/` because it writes data.
