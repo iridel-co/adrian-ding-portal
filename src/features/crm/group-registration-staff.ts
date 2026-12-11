@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { CrmEmailKind, CrmEmailState, activityLog, crmEmailJob, registrationBooking, registrationParticipant, user, workshop, workshopSession } from "@/db/schema";
+import { CrmEmailKind, CrmEmailState, activityLog, crmEmailJob, registration, registrationBooking, registrationParticipant, user, workshop, workshopSession } from "@/db/schema";
 import type { Db } from "@/db";
 import { diffChanges, logActivity } from "@/features/shared/audit";
 import type { PortalActor } from "@/lib/access";
@@ -11,7 +11,7 @@ import { escapeLike, fetchPage } from "@/features/shared/list-query";
 import { EmailDeliveryErrorCode, IntakeError, IntakeErrorCode } from "./errors";
 import { sendEmailJob, type EmailTransport } from "./email";
 import { registrationMessageHasPlaceholders, groupRegistrationAcknowledgmentMessage, type RegistrationMailConfig } from "./registration-template";
-import type { groupRegistrationActionSchema, groupRegistrationListSchema } from "./registration-staff-schemas";
+import type { groupParticipantReplacementSchema, groupRegistrationActionSchema, groupRegistrationListSchema } from "./registration-staff-schemas";
 
 const pointPerson = alias(registrationParticipant, "group_point_person");
 const verifier = alias(user, "group_verifier");
@@ -220,6 +220,54 @@ export async function changeGroupRegistration(
     await logActivity(tx, { userId: actor.id, action: "status_change", entityType: "registration_booking", entityId: input.id,
       changes: { ...diffChanges(before, after), actor: { from: null, to: { id: actor.id, name: actor.name, email: actor.email } } } });
     return { changed: true, isPaid: after.isPaid, updatedAt: after.updatedAt, jobs };
+  });
+}
+
+export async function replaceGroupParticipant(
+  db: Db,
+  actor: PortalActor,
+  input: z.output<typeof groupParticipantReplacementSchema>
+) {
+  return db.transaction(async tx => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    await tx.execute(sql`set local statement_timeout = '10s'`);
+    const [reference] = await tx.select({ workshopSessionId: registrationBooking.workshopSessionId })
+      .from(registrationBooking).where(eq(registrationBooking.id, input.bookingId));
+    if (!reference) throw new IntakeError(404, IntakeErrorCode.RegistrationNotFound);
+    await tx.select({ id: workshopSession.id }).from(workshopSession)
+      .where(eq(workshopSession.id, reference.workshopSessionId)).for("update");
+    const [booking] = await tx.select().from(registrationBooking)
+      .where(eq(registrationBooking.id, input.bookingId)).for("update");
+    if (!booking) throw new IntakeError(404, IntakeErrorCode.RegistrationNotFound);
+    if (booking.cancelledAt) throw new IntakeError(409, IntakeErrorCode.RegistrationCancelled);
+    if (booking.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
+      throw new IntakeError(409, IntakeErrorCode.RegistrationStatusChanged);
+    }
+    const [participant] = await tx.select().from(registrationParticipant)
+      .where(and(eq(registrationParticipant.id, input.participantId), eq(registrationParticipant.bookingId, booking.id)))
+      .for("update");
+    if (!participant || participant.role !== "participant") throw new IntakeError(409, IntakeErrorCode.RegistrationStatusChanged);
+
+    const [individualDuplicate] = await tx.select({ id: registration.id }).from(registration)
+      .where(and(eq(registration.workshopSessionId, booking.workshopSessionId), isNull(registration.cancelledAt), eq(registration.email, input.email)));
+    const [groupDuplicate] = await tx.select({ id: registrationParticipant.id }).from(registrationParticipant)
+      .innerJoin(registrationBooking, eq(registrationParticipant.bookingId, registrationBooking.id))
+      .where(and(eq(registrationBooking.workshopSessionId, booking.workshopSessionId), isNull(registrationBooking.cancelledAt),
+        eq(registrationParticipant.email, input.email), sql`${registrationParticipant.id} <> ${participant.id}`));
+    if (individualDuplicate || groupDuplicate) throw new IntakeError(409, IntakeErrorCode.RegistrationAlreadyExists);
+
+    const replacement = { id: participant.id, position: participant.position, role: participant.role, fullName: participant.fullName, email: participant.email, phone: participant.phone };
+    const next = { ...replacement, fullName: input.fullName, email: input.email, phone: input.phone };
+    await tx.update(registrationParticipant).set({ fullName: input.fullName, email: input.email, phone: input.phone })
+      .where(eq(registrationParticipant.id, participant.id));
+    const updatedAt = sql`greatest(clock_timestamp(), ${registrationBooking.updatedAt} + interval '1 millisecond')`;
+    const [after] = await tx.update(registrationBooking).set({ updatedAt }).where(eq(registrationBooking.id, booking.id)).returning({ updatedAt: registrationBooking.updatedAt });
+    await logActivity(tx, { userId: actor.id, action: "update", entityType: "registration_booking", entityId: booking.id,
+      changes: {
+        participantReplaced: { from: replacement, to: next },
+        actor: { from: null, to: { id: actor.id, name: actor.name, email: actor.email } }
+      } });
+    return { changed: true, participant: next, updatedAt: after.updatedAt };
   });
 }
 

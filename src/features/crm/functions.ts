@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { setResponseStatus } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { staffMiddleware } from "@/lib/access.functions";
+import { adminMiddleware, staffMiddleware } from "@/lib/access.functions";
 import { getCorporateMailConfig, getRegistrationMailConfig } from "./config";
 import { readCrmContactOverrides } from "./contact-settings";
 import { sendEmailJob } from "./email";
@@ -11,10 +11,11 @@ import { inquiryContactEditSchema, inquiryContactSchema, inquiryListSchema, inqu
 import { addInquiryContact, editInquiryContact } from "./inquiry-contacts";
 import { changeInquiry, inquiryDetail, listInquiries, recordInquiryMilestone, retryInquiryEmail } from "./staff";
 import { RegistrationAction, registrationActionSchema, registrationDetailSchema, registrationEmailRetrySchema, registrationListSchema,
-  registrationSessionListSchema, groupRegistrationActionSchema, groupRegistrationDetailSchema, groupRegistrationEmailRetrySchema, groupRegistrationListSchema } from "./registration-staff-schemas";
+  registrationSessionListSchema, groupRegistrationActionSchema, groupRegistrationDetailSchema, groupRegistrationEmailRetrySchema, groupRegistrationListSchema,
+  groupParticipantReplacementSchema } from "./registration-staff-schemas";
 import { changeRegistration, listRegistrations, listRegistrationSessions, registrationDetail,
   registrationSessionDetail, retryRegistrationEmail } from "./registration-staff";
-import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations, retryGroupRegistrationEmail } from "./group-registration-staff";
+import { changeGroupRegistration, groupRegistrationDetail, listGroupRegistrations, replaceGroupParticipant, retryGroupRegistrationEmail } from "./group-registration-staff";
 
 async function staffAction<T>(action: () => Promise<T>) {
   try { return await action(); }
@@ -86,6 +87,10 @@ export const $changeGroupRegistration = createServerFn({ method: "POST" }).middl
     }
     return response;
   }));
+
+export const $replaceGroupParticipant = createServerFn({ method: "POST" }).middleware([adminMiddleware])
+  .validator(groupParticipantReplacementSchema)
+  .handler(({ data, context }) => staffAction(() => replaceGroupParticipant(getDb(), context.actor, data)));
 
 export const $changeRegistration = createServerFn({ method: "POST" }).middleware([staffMiddleware])
   .validator(registrationActionSchema).handler(({ data, context }) => staffAction(async () => {

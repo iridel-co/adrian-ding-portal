@@ -17,6 +17,7 @@ const messages: Record<string, string> = {
   [IntakeErrorCode.RegistrationNotFound]: "This registration could not be found.",
   [IntakeErrorCode.RegistrationStatusChanged]: "This registration changed. Your input has been kept. Close the dialog, review the latest record and reopen the action.",
   [IntakeErrorCode.RegistrationCancelled]: "This registration has been cancelled. No further changes are available.",
+  [IntakeErrorCode.RegistrationAlreadyExists]: "These participant details are already used in this workshop.",
   [IntakeErrorCode.EmailUnavailable]: "Payment could not be recorded because acknowledgment email settings are unavailable. Your input has been kept. Contact your administrator, then try again.",
   [IntakeErrorCode.EmailNotRetryable]: "This email cannot be retried right now. Refresh and review its delivery and payment state.",
   [IntakeErrorCode.EmailJobNotFound]: "This email could not be found for the registration.",
