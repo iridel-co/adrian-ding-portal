@@ -38,6 +38,8 @@ import { Route as ApiPublicIndustriesRouteImport } from './routes/api/public/ind
 import { Route as ApiPublicOpenapiDotjsonRouteImport } from './routes/api/public/openapi[.]json'
 import { Route as ApiPublicProfileRouteImport } from './routes/api/public/profile'
 import { Route as ApiPublicTestimonialsRouteImport } from './routes/api/public/testimonials'
+import { Route as AppContentClientsIndexRouteImport } from './routes/_app/content/clients/index'
+import { Route as AppContentClientsIdRouteImport } from './routes/_app/content/clients/$id'
 import { Route as AppContentCorporateTrainingsIndexRouteImport } from './routes/_app/content/corporate-trainings/index'
 import { Route as AppContentCorporateTrainingsIdRouteImport } from './routes/_app/content/corporate-trainings/$id'
 import { Route as AppContentSessionsIndexRouteImport } from './routes/_app/content/sessions/index'
@@ -196,6 +198,16 @@ const ApiPublicTestimonialsRoute = ApiPublicTestimonialsRouteImport.update({
   path: '/api/public/testimonials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppContentClientsIndexRoute = AppContentClientsIndexRouteImport.update({
+  id: '/content/clients/',
+  path: '/content/clients/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppContentClientsIdRoute = AppContentClientsIdRouteImport.update({
+  id: '/content/clients/$id',
+  path: '/content/clients/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppContentCorporateTrainingsIndexRoute =
   AppContentCorporateTrainingsIndexRouteImport.update({
     id: '/content/corporate-trainings/',
@@ -291,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/inquiries/': typeof AppInquiriesIndexRoute
   '/registrations/': typeof AppRegistrationsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/content/clients/$id': typeof AppContentClientsIdRoute
   '/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/content/workshops/$id': typeof AppContentWorkshopsIdRoute
@@ -298,6 +311,7 @@ export interface FileRoutesByFullPath {
   '/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
+  '/content/clients/': typeof AppContentClientsIndexRoute
   '/content/corporate-trainings/': typeof AppContentCorporateTrainingsIndexRoute
   '/content/sessions/': typeof AppContentSessionsIndexRoute
   '/content/workshops/': typeof AppContentWorkshopsIndexRoute
@@ -331,6 +345,7 @@ export interface FileRoutesByTo {
   '/inquiries': typeof AppInquiriesIndexRoute
   '/registrations': typeof AppRegistrationsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/content/clients/$id': typeof AppContentClientsIdRoute
   '/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/content/workshops/$id': typeof AppContentWorkshopsIdRoute
@@ -338,6 +353,7 @@ export interface FileRoutesByTo {
   '/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
+  '/content/clients': typeof AppContentClientsIndexRoute
   '/content/corporate-trainings': typeof AppContentCorporateTrainingsIndexRoute
   '/content/sessions': typeof AppContentSessionsIndexRoute
   '/content/workshops': typeof AppContentWorkshopsIndexRoute
@@ -375,6 +391,7 @@ export interface FileRoutesById {
   '/_app/inquiries/': typeof AppInquiriesIndexRoute
   '/_app/registrations/': typeof AppRegistrationsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/content/clients/$id': typeof AppContentClientsIdRoute
   '/_app/content/corporate-trainings/$id': typeof AppContentCorporateTrainingsIdRoute
   '/_app/content/sessions/$id': typeof AppContentSessionsIdRoute
   '/_app/content/workshops/$id': typeof AppContentWorkshopsIdRoute
@@ -382,6 +399,7 @@ export interface FileRoutesById {
   '/_app/registrations/sessions/$sessionId': typeof AppRegistrationsSessionsSessionIdRoute
   '/api/public/programs/$slug': typeof ApiPublicProgramsSlugRoute
   '/api/public/workshops/$slug': typeof ApiPublicWorkshopsSlugRoute
+  '/_app/content/clients/': typeof AppContentClientsIndexRoute
   '/_app/content/corporate-trainings/': typeof AppContentCorporateTrainingsIndexRoute
   '/_app/content/sessions/': typeof AppContentSessionsIndexRoute
   '/_app/content/workshops/': typeof AppContentWorkshopsIndexRoute
@@ -419,6 +437,7 @@ export interface FileRouteTypes {
     | '/inquiries/'
     | '/registrations/'
     | '/settings/'
+    | '/content/clients/$id'
     | '/content/corporate-trainings/$id'
     | '/content/sessions/$id'
     | '/content/workshops/$id'
@@ -426,6 +445,7 @@ export interface FileRouteTypes {
     | '/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
+    | '/content/clients/'
     | '/content/corporate-trainings/'
     | '/content/sessions/'
     | '/content/workshops/'
@@ -459,6 +479,7 @@ export interface FileRouteTypes {
     | '/inquiries'
     | '/registrations'
     | '/settings'
+    | '/content/clients/$id'
     | '/content/corporate-trainings/$id'
     | '/content/sessions/$id'
     | '/content/workshops/$id'
@@ -466,6 +487,7 @@ export interface FileRouteTypes {
     | '/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
+    | '/content/clients'
     | '/content/corporate-trainings'
     | '/content/sessions'
     | '/content/workshops'
@@ -502,6 +524,7 @@ export interface FileRouteTypes {
     | '/_app/inquiries/'
     | '/_app/registrations/'
     | '/_app/settings/'
+    | '/_app/content/clients/$id'
     | '/_app/content/corporate-trainings/$id'
     | '/_app/content/sessions/$id'
     | '/_app/content/workshops/$id'
@@ -509,6 +532,7 @@ export interface FileRouteTypes {
     | '/_app/registrations/sessions/$sessionId'
     | '/api/public/programs/$slug'
     | '/api/public/workshops/$slug'
+    | '/_app/content/clients/'
     | '/_app/content/corporate-trainings/'
     | '/_app/content/sessions/'
     | '/_app/content/workshops/'
@@ -741,6 +765,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicTestimonialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/content/clients/': {
+      id: '/_app/content/clients/'
+      path: '/content/clients'
+      fullPath: '/content/clients/'
+      preLoaderRoute: typeof AppContentClientsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/content/clients/$id': {
+      id: '/_app/content/clients/$id'
+      path: '/content/clients/$id'
+      fullPath: '/content/clients/$id'
+      preLoaderRoute: typeof AppContentClientsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/content/corporate-trainings/': {
       id: '/_app/content/corporate-trainings/'
       path: '/content/corporate-trainings'
@@ -871,9 +909,11 @@ interface AppRouteChildren {
   AppSettingsAccessRoute: typeof AppSettingsAccessRoute
   AppSettingsContactRoute: typeof AppSettingsContactRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+  AppContentClientsIdRoute: typeof AppContentClientsIdRoute
   AppContentCorporateTrainingsIdRoute: typeof AppContentCorporateTrainingsIdRoute
   AppContentSessionsIdRoute: typeof AppContentSessionsIdRoute
   AppContentWorkshopsIdRoute: typeof AppContentWorkshopsIdRoute
+  AppContentClientsIndexRoute: typeof AppContentClientsIndexRoute
   AppContentCorporateTrainingsIndexRoute: typeof AppContentCorporateTrainingsIndexRoute
   AppContentSessionsIndexRoute: typeof AppContentSessionsIndexRoute
   AppContentWorkshopsIndexRoute: typeof AppContentWorkshopsIndexRoute
@@ -890,9 +930,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsAccessRoute: AppSettingsAccessRoute,
   AppSettingsContactRoute: AppSettingsContactRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
+  AppContentClientsIdRoute: AppContentClientsIdRoute,
   AppContentCorporateTrainingsIdRoute: AppContentCorporateTrainingsIdRoute,
   AppContentSessionsIdRoute: AppContentSessionsIdRoute,
   AppContentWorkshopsIdRoute: AppContentWorkshopsIdRoute,
+  AppContentClientsIndexRoute: AppContentClientsIndexRoute,
   AppContentCorporateTrainingsIndexRoute:
     AppContentCorporateTrainingsIndexRoute,
   AppContentSessionsIndexRoute: AppContentSessionsIndexRoute,

@@ -88,7 +88,7 @@ export function FilterTabs<T extends string>({
   onChange
 }: FilterSelectProps<T>) {
   return (
-    <Tabs value={value} onValueChange={(next) => onChange(next as T)}>
+    <Tabs className="max-w-full overflow-x-auto" value={value} onValueChange={(next) => onChange(next as T)}>
       <TabsList aria-label={label}>
         {options.map((option) => (
           <TabsTrigger key={option.value} value={option.value}>
