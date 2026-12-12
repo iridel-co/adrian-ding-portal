@@ -52,7 +52,7 @@ slug resources return 404. The OpenAPI schemas define every response field.
 | `GET /api/public/programs` | None | Corporate program array with `id`, `slug`, `title`, `summary`, `image`, `usefulFor`. Program cards and form choices. |
 | `GET /api/public/programs/:slug` | Required path slug | One program in the same shape. Resolves `?program=<slug>` links. |
 | `GET /api/public/clients` | Optional `industry=<UUID>`, `featured=true\|false` | Client array with `id`, `name`, `logo`, `industry`, `isFeatured`. Logo walls. |
-| `GET /api/public/industries` | None | `{ id, name }[]` for client filter tabs. |
+| `GET /api/public/industries` | None | `{ id, name }[]` for client filter tabs, in display order. Staff manage clients in Content → Client logos and the groups in Content → Logo groups. |
 | `GET /api/public/testimonials` | Optional `featured=true\|false`, `workshop=<slug>` | Testimonials with quote, person, photo, role, company and optional workshop link. |
 | `GET /api/public/faqs` | Optional `group=workshop\|about` | `{ id, group, question, answer }[]`. Workshop/about FAQs. |
 | `GET /api/public/openapi.json` | None | OpenAPI document for this API. |

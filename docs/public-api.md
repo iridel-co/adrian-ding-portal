@@ -152,6 +152,16 @@ Server-to-server calls ignore CORS.
   Emphasize the early bird rate while it is active, and strike it through after `endsOn`.
 - The server picks the price when it accepts a registration. The website never sends a price.
 
+### Client logo wall
+
+- Staff manage the logos in the portal at Content → Client logos. Only published clients appear.
+- `GET /api/public/clients` returns clients in the order staff set by dragging rows.
+- `name` is the company name. Show it as the hover text of the logo.
+- `isFeatured` is the "Show on the home page" checkbox. The home page logo section uses `featured=true`.
+- `industry` is the client's group. A client is published only with a logo and a group, but `industry` can be `null` when staff later archive the group.
+- `GET /api/public/industries` returns the groups in display order. Staff manage the groups in the portal at Content → Logo groups, so read the tab names from this endpoint and do not put them in website code. The portal starts with these 9 groups: Multi-nationals, Mega-corporations, Finance, Real Estate Development, Hotels & Resorts, Food & Retail, SMEs & Family Businesses, Schools & Universities, Associations.
+- Logo files have different sizes and shapes. Fit each logo in a fixed box with `object-fit: contain`, so the wall looks even.
+
 ### Deprecated fields
 
 | Field | Endpoint | Value |
