@@ -3,12 +3,14 @@ import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
   Briefcase,
+  Building2,
   CalendarDays,
   ChevronDown,
   CreditCard,
   Ellipsis,
   Handshake,
   Images,
+  Layers,
   LayoutGrid,
   LogOut,
   MessagesSquare,
@@ -65,6 +67,8 @@ const CONTENT_GROUP = {
     { title: "Workshops", to: "/content/workshops", icon: BookOpen },
     { title: "Sessions", to: "/content/sessions", icon: CalendarDays },
     { title: "Corporate trainings", to: "/content/corporate-trainings", icon: Briefcase },
+    { title: "Client logos", to: "/content/clients", icon: Building2 },
+    { title: "Logo groups", to: "/content/industries", icon: Layers },
     { title: "Media", to: "/content/media", icon: Images },
     { title: "Tags", to: "/content/tags", icon: Tags }
   ]
