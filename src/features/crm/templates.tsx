@@ -20,7 +20,7 @@ export function corporateMessageHasPlaceholders(message: CrmEmailPayload) {
 export async function corporateMessages(data: CorporateMailData, id: string, config: CorporateMailConfig) {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  const summary = `Programme: ${data.programs?.join(", ") ?? data.program}\nDuration: ${data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}`;
+  const summary = `Programme: ${data.programs?.join(", ") ?? data.program}\nTraining Duration: ${data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}`;
   const acknowledgment = `Hello${data.fullName ? ` ${data.fullName}` : ""},\n\nThank you for your corporate training inquiry for ${data.company}. Our team will respond within two business days, Monday to Friday.\n\n${summary}\n\n${config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}\n\nFor questions, reply to this email or call ${config.CORPORATE_TEAM_PHONE ?? "[TEAM_PHONE]"}.\nReference: ${id}`;
   const notification = `New corporate training inquiry\nReference: ${id}\nName: ${data.fullName ?? "Not supplied"}\nEmail: ${data.email ?? "Not supplied"}\nPhone: ${data.phone ?? "Not supplied"}\nCompany: ${data.company}\nDesignation: ${data.role}\n${summary}\nContext: ${data.context ?? "None provided"}\nAlso interested in: ${data.alsoInterested.join(", ") || "None"}\n\nView inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
   const [customerHtml, staffHtml] = await Promise.all([
@@ -56,7 +56,7 @@ View inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://
 function corporateDetails(data: CorporateMailData): [string, string][] {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  return [["Programme", data.programs?.join(", ") ?? data.program], ["Duration", data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
+  return [["Programme", data.programs?.join(", ") ?? data.program], ["Training Duration", data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
 }
 
 export function CorporateAcknowledgmentEmail({ data, id, config }: {
