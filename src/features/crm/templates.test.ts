@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { corporateMessageHasPlaceholders, corporateMessages, corporateOverdueMessage } from "./templates";
-import { corporateInquirySchema } from "./schemas";
+import { corporateInquirySchema, inquiryDurationLabels, inquiryDurations } from "./schemas";
 
 const data = corporateInquirySchema.parse({ fullName: "Test <Lead>", email: "lead@example.invalid", phone: "+639171234567",
   consent: true, company: "Test & Company", role: "HR Manager", program: "Leadership", attendees: "16 to 30",
@@ -11,6 +11,19 @@ const config = { EMAIL_FROM: "Team <team@example.invalid>", EMAIL_REPLY_TO: "sal
   CORPORATE_PORTAL_URL: "https://portal.test", CORPORATE_TEAM_PHONE: "[TEAM_PHONE]", CORPORATE_CREDIBILITY_LINE: "[APPROVED_CREDIBILITY_LINE]" };
 
 describe("Corporate E3 and N3 email content", async () => {
+  it.each(inquiryDurations)("shows Training Duration %s in both customer and staff messages", async duration => {
+    const messages = await corporateMessages({ ...data, programs: ["Leadership"], duration }, "duration-test", config);
+    for (const message of [messages.acknowledgment!, messages.notification]) {
+      expect(message.text).toContain(`Training Duration: ${inquiryDurationLabels[duration]}`);
+      expect(message.html).toContain("Training Duration");
+      expect(message.html).toContain(inquiryDurationLabels[duration]);
+    }
+  });
+  it("does not invent a duration for legacy inquiries", async () => {
+    const messages = await corporateMessages(data, "legacy", config);
+    expect(messages.acknowledgment?.text).toContain("Training Duration: Not recorded");
+    expect(messages.notification.text).toContain("Training Duration: Not recorded");
+  });
   it("omits the acknowledgment without an email and includes revised training details for staff", async () => {
     const result = await corporateMessages({ ...data, fullName: null, email: null, phone: null,
       programs: ["Leadership", "Coaching"], duration: "pocket" }, "no-contact", config);

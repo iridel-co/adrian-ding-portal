@@ -118,7 +118,7 @@ function InquiryDetail({ id }: { id: string }) {
           <InfoCard icon={GraduationCap} title="Training Request">
             <InfoList>
               <InfoRow icon={Presentation} label="Programme"><span className="flex flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></InfoRow>
-              <InfoRow icon={CalendarClock} label="Duration">{inquiry.duration ? inquiryDurationLabels[inquiry.duration as keyof typeof inquiryDurationLabels] : "Not recorded"}</InfoRow>
+              <InfoRow icon={CalendarClock} label="Training Duration">{inquiry.duration ? inquiryDurationLabels[inquiry.duration as keyof typeof inquiryDurationLabels] : "Not recorded"}</InfoRow>
               <InfoRow icon={Users} label="Attendees">{inquiry.attendees}</InfoRow>
               <InfoRow icon={CalendarDays} label="Target dates">{targetDates}</InfoRow>
               <InfoRow icon={MapPin} label="Venue">{inquiry.venue}</InfoRow>

@@ -845,6 +845,9 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     expect(job.payload.to).toEqual([fixture.answers.pointPerson.email]);
     expect(job.payload.text).toContain("3 seats are reserved");
     expect(job.payload.text).toContain("Synthetic Participant One");
+    expect(job.payload.text).toContain(fixture.answers.participants[0].email);
+    expect(job.payload.html).toContain(fixture.answers.participants[0].phone);
+    expect(job.payload.text).toContain("Regular rate: ₱100 × 3 people");
     expect(job.payload.text).toContain("1234567890");
     expect(job.payload.attachments).toHaveLength(1);
     expect(await acceptGroupRegistration(db, fixture.answers, key, registrationConfig, now))
@@ -856,6 +859,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const fixture = await groupIntakeFixture();
     const accepted = await acceptGroupRegistration(db, fixture.answers, randomUUID(), registrationConfig, now);
     const [booking] = await sql`select * from registration_booking where reference = ${accepted.response.reference!}`;
+    const [savedInstructions] = await sql`select payload from crm_email_job where id = ${accepted.jobs[0]}`;
+    await sql`update workshop_session set price_centavos = 99000 where id = ${fixture.sessions[0]}`;
     const input = groupRegistrationActionSchema.parse({
       id: booking.id,
       action: RegistrationAction.MarkPaid,
@@ -882,10 +887,14 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
       expect(payload.to).toEqual([fixture.answers.pointPerson.email]);
       expect(payload.text).toContain("bulk payment");
       expect(payload.text).toContain("Synthetic Participant Two");
+      expect(payload.text).toContain(fixture.answers.participants[1].email);
+      expect(payload.html).toContain(fixture.answers.participants[1].phone);
+      expect(payload.text).toContain("Regular rate: ₱100 × 3 people");
       return { id: "group-acknowledged" };
     });
     await sendEmailJob(db, changed.jobs[0], "unused", capture);
     expect(capture).toHaveBeenCalledOnce();
+    expect((await sql`select payload from crm_email_job where id = ${accepted.jobs[0]}`)[0].payload).toEqual(savedInstructions.payload);
     expect((await sql`select state from crm_email_job where id = ${changed.jobs[0]}`)[0].state).toBe("sent");
 
     const stale = await changeGroupRegistration(db, actor, input, registrationConfig).catch(error => error);
