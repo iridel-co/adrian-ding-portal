@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { registrationAcknowledgmentMessage, registrationPaymentMessage, registrationMessageHasPlaceholders, PAYMENT_PROOF_INSTRUCTION } from "./registration-template";
+import { groupRegistrationAcknowledgmentMessage, groupRegistrationPaymentMessage, registrationAcknowledgmentMessage, registrationPaymentMessage, registrationMessageHasPlaceholders, PAYMENT_PROOF_INSTRUCTION } from "./registration-template";
 const config = { EMAIL_FROM: "Team <team@company.test>", EMAIL_REPLY_TO: "registrations@company.test",
   REGISTRATION_PAYMENT_ACCOUNT_ID: "synthetic", REGISTRATION_EMAIL_ENABLED: false, RESEND_API_KEY: "" };
 const workshopRow = { title: "Sales & Leadership", primerVideoUrl: "https://video.company.test/primer", primerBlurb: "Before the workshop" };
@@ -123,11 +123,54 @@ it("names the early bird rate on the amount to pay", async () => {
     [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png",
       attachment: { filename: "payment-qr.png", content: "saved-base64", contentType: "image/png" } }]);
   expect(payload.text).toContain("Amount to pay (early bird rate): ₱5,500");
-  expect(payload.html).toContain("Amount to pay (early bird rate)");
+  expect(payload.html).toContain("Early Bird rate");
 });
 
 it("keeps the plain amount label for the regular rate", async () => {
   const payload = await make();
   expect(payload.text).toContain("Amount to pay: ₱6,500.5");
   expect(payload.text).not.toContain("early bird");
+});
+
+it.each([[3, 0], [5, 5], [9, 5], [10, 10], [15, 10]])("renders %i saved participants and the %i percent quote without adding recipients", async (count, discountPercent) => {
+  const participants = Array.from({ length: count }, (_, position) => ({ position, fullName: position === 0 ? "Point Person" : `<Participant ${position}>`,
+    email: `person-${position}@company.test`, phone: `+6391700000${String(position).padStart(2, "0")}`, role: position === 0 ? "point_person" as const : "participant" as const }));
+  const session = { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00", endTime: "17:00", venueName: "Room", city: "Cebu" };
+  const booking = { reference: "AD-TEST-0042", participantCount: count, priceRate: "early_bird" as const, unitPriceCentavos: 550000,
+    grossPriceCentavos: 550000 * count, discountPercent, totalPriceCentavos: 550000 * count * (100 - discountPercent) / 100 };
+  const point = { fullName: "Point Person", email: participants[0].email };
+  const payment = await groupRegistrationPaymentMessage(config, booking, point, participants, workshopRow, session,
+    [{ account: { providerName: "Bank", accountName: "Team", accountNumber: "123456" }, qrUrl: "https://media.company.test/qr.png", attachment: { filename: "qr.png", content: "saved", contentType: "image/png" } }]);
+  const acknowledgment = await groupRegistrationAcknowledgmentMessage(config, { ...booking, paidAmountCentavos: booking.totalPriceCentavos + 100 }, point, participants, workshopRow, session);
+  for (const message of [payment, acknowledgment]) {
+    expect(message.to).toEqual([point.email]);
+    expect(message.html).toContain('aria-label="Group participants"');
+    expect(message.html.indexOf("Venue")).toBeLessThan(message.html.indexOf('aria-label="Group participants"'));
+    expect(message.html.indexOf('aria-label="Group participants"')).toBeLessThan(message.html.indexOf("Booking total"));
+    expect(message.html).not.toContain("<Participant");
+    expect(message.html.match(/>Point person</g)).toHaveLength(1);
+    for (const participant of participants) for (const content of [message.text!, message.html]) {
+      expect(content).toContain(participant.email); expect(content).toContain(participant.phone);
+    }
+    expect(message.html.includes("<del")).toBe(discountPercent > 0);
+    expect(message.text).toContain(`Early Bird rate: ₱5,500 × ${count} people`);
+    expect(message.text).toContain("*non-refundable");
+    expect(message.html).toContain("*non-refundable");
+    expect(message.html).not.toContain("overflow-y");
+  }
+  expect(acknowledgment.text).toContain("Amount verified:");
+  expect(acknowledgment.text).toContain("Booking total:");
+  const regular = await groupRegistrationAcknowledgmentMessage(config, { ...booking, priceRate: "regular", unitPriceCentavos: 650000, grossPriceCentavos: 650000 * count,
+    totalPriceCentavos: 650000 * count * (100 - discountPercent) / 100, paidAmountCentavos: 12345 }, point, participants, workshopRow, session);
+  expect(regular.text).toContain(`Regular rate: ₱6,500 × ${count} people`);
+  expect(regular.html).not.toContain("Early Bird rate");
+});
+
+it("includes individual contact and occupation beneath workshop details, with N/A for absent occupation", async () => {
+  const person = { fullName: "Test Person", email: "person@company.test", phone: "+639171234567", occupation: null, reference: "AD-TEST-0042", priceCentavos: 550000, priceRate: "early_bird" as const, paidAmountCentavos: 550100 };
+  const message = await registrationAcknowledgmentMessage(config, person, workshopRow, { date: "2027-01-12", endDate: "2027-01-12", startTime: "09:00", endTime: "17:00", venueName: "Room", city: "Cebu" });
+  for (const content of [message.html, message.text!]) for (const value of ["Occupation / role", "N/A", person.phone, person.email, "*non-refundable"]) expect(content).toContain(value);
+  expect(message.html.indexOf("Venue")).toBeLessThan(message.html.indexOf("Occupation / role"));
+  expect(message.text).toContain("Booking total (Early Bird rate): ₱5,500");
+  expect(message.text).toContain("Amount verified: ₱5,501");
 });
