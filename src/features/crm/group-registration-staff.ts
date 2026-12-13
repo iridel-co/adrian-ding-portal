@@ -179,7 +179,7 @@ export async function changeGroupRegistration(
     }).from(workshopSession).innerJoin(workshop, eq(workshop.id, workshopSession.workshopId))
       .where(eq(workshopSession.id, before.workshopSessionId));
     if (!session) throw new IntakeError(404, IntakeErrorCode.RegistrationSessionNotFound);
-    const participants = await tx.select({ position: registrationParticipant.position, fullName: registrationParticipant.fullName, role: registrationParticipant.role, email: registrationParticipant.email })
+    const participants = await tx.select({ position: registrationParticipant.position, fullName: registrationParticipant.fullName, role: registrationParticipant.role, email: registrationParticipant.email, phone: registrationParticipant.phone })
       .from(registrationParticipant).where(eq(registrationParticipant.bookingId, before.id)).orderBy(asc(registrationParticipant.position));
     const [point] = participants.filter(participant => participant.role === "point_person");
     if (!point) throw new IntakeError(503, IntakeErrorCode.IntakeUnavailable);
@@ -202,8 +202,8 @@ export async function changeGroupRegistration(
       if ([CrmEmailState.Pending, CrmEmailState.Failed, CrmEmailState.Sending].some(state => state === existing.state)) jobs.push(existing.id);
     } else {
       const payload = await groupRegistrationAcknowledgmentMessage(config,
-        { reference: after.reference, participantCount: after.participantCount, priceRate: after.priceRate, totalPriceCentavos: after.totalPriceCentavos, paidAmountCentavos: input.paidAmountCentavos },
-        { fullName: point.fullName, email: point.email }, participants.map(({ position, fullName, role }) => ({ position, fullName, role })),
+        { ...after, paidAmountCentavos: input.paidAmountCentavos },
+        { fullName: point.fullName, email: point.email }, participants,
         { title: session.title }, session);
       if (config.REGISTRATION_EMAIL_ENABLED && registrationMessageHasPlaceholders(payload)) {
         throw new IntakeError(503, IntakeErrorCode.EmailUnavailable);

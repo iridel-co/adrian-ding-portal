@@ -191,10 +191,11 @@ export async function acceptGroupRegistration(
     const jobs: string[] = [];
     if (config && preparedPayment) {
       const payload = await groupRegistrationPaymentMessage(config,
-        { reference, participantCount, priceRate: quote.rate, totalPriceCentavos: quote.totalCentavos },
+        { reference, participantCount, priceRate: quote.rate, totalPriceCentavos: quote.totalCentavos,
+          unitPriceCentavos: quote.unitCentavos, grossPriceCentavos: quote.subtotalCentavos, discountPercent: quote.tier?.percent ?? 0 },
         data.pointPerson,
-        [{ position: 0, fullName: data.pointPerson.fullName, role: "point_person" }, ...data.participants.map((participant, index) => ({
-          position: index + 1, fullName: participant.fullName, role: "participant" as const
+        [{ ...data.pointPerson, position: 0, role: "point_person" }, ...data.participants.map((participant, index) => ({
+          ...participant, position: index + 1, role: "participant" as const
         }))],
         course,
         session,
