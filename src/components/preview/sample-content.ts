@@ -58,7 +58,7 @@ export const FAQ_QUESTIONS = [
 ];
 
 export const CONTACT = {
-  phone: "0920 900 7709",
+  phone: "0998 886 2633",
   emails: ["coachadrianding@maximumimpact.online", "maximumimpactphilippines@yahoo.com"],
   responseTime: "We reply within one business day, same day on weekdays."
 };
