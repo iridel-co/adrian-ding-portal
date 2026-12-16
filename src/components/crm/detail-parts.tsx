@@ -87,7 +87,7 @@ export function InfoRow({ icon: Icon, label, children }: { icon: LucideIcon; lab
   return (
     <div className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_1fr] sm:gap-4">
       <dt className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4 shrink-0" />{label}</dt>
-      <dd className="text-sm font-medium break-words whitespace-pre-wrap">{children}</dd>
+      <dd className="min-w-0 text-sm font-medium break-words whitespace-pre-wrap">{children}</dd>
     </div>
   );
 }

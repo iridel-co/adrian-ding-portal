@@ -72,7 +72,7 @@ function InquiryDetail({ id }: { id: string }) {
           <Badge variant={inquiryStatusVariants[inquiry.status]}>{inquiryStatusLabels[inquiry.status]}</Badge>
           {overdue && <Badge variant="destructive">First reply overdue</Badge>}
         </Fact>
-        <Fact icon={Presentation} label="Programme"><span className="flex flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></Fact>
+        <Fact icon={Presentation} label="Programme"><span className="flex min-w-0 flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></Fact>
         <Fact icon={Inbox} label="Received">{formatCrmTime(inquiry.createdAt)}</Fact>
         {inquiry.contactedAt
           ? <Fact icon={MailCheck} label="First reply">{formatCrmTime(inquiry.contactedAt)}</Fact>

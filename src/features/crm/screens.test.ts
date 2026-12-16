@@ -5,9 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const harness = vi.hoisted(() => ({
   headers: [] as Record<string, unknown>[], result: {} as Record<string, unknown>, query: vi.fn(), search: { status: "all", search: "", offset: 0, limit: 50 }, access: vi.fn(), navigate: vi.fn(), mutate: vi.fn(), recordMilestone: vi.fn(), invalidate: vi.fn(), mutationError: null as Error | null }));
 vi.mock("./functions", () => ({ $editInquiryContact: vi.fn(), $addInquiryContact: vi.fn(), $crmAccess: harness.access, $listInquiries: vi.fn(), $getInquiry: vi.fn(), $changeInquiry: vi.fn(), $recordInquiryMilestone: harness.recordMilestone, $retryInquiryEmail: vi.fn() }));
+vi.mock("@/features/corporate-trainings/functions", () => ({ programsQueryOptions: () => ({ queryKey: ["programs"] }) }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
-  useQuery: (options: unknown) => { harness.query(options); return harness.result; },
+  useQuery: (options: { queryKey: readonly unknown[] }) => {
+    if (options.queryKey[0] === "programs") return { data: [{ id: "program", title: "Leadership" }] };
+    harness.query(options); return harness.result;
+  },
   useQueryClient: () => ({ invalidateQueries: harness.invalidate }),
   useMutation: () => ({ isPending: false, error: harness.mutationError, reset: vi.fn(), mutate: harness.mutate })
 }));
@@ -75,6 +79,12 @@ describe("Staff inquiry screens", () => {
     harness.result.data = { items: [inquiry], hasMore: false };
     const html = render(ListRoute);
     for (const text of ["Sample Company", "Maya", "Leadership", "First reply due", "Overdue", "Page 1"]) expect(html).toContain(text);
+  });
+  it("links programme chips that match a programme and leaves the rest plain", () => {
+    harness.result.data = { items: [{ ...inquiry, programs: ["Leadership", "Coaching"] }], hasMore: false };
+    const html = render(ListRoute);
+    expect(html).toContain("<a>Leadership</a>");
+    expect(html).toContain("Coaching</span>");
   });
   it("shows missing contact details safely, multiple programmes, duration and additional contacts", () => {
     harness.result.data = { ...inquiry, fullName: null, email: null, phone: null, hasContactRoute: false,
