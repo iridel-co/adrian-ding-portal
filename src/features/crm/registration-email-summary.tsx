@@ -1,4 +1,5 @@
 import { Hr, Section, Text } from "react-email";
+import type { ReactNode } from "react";
 import { formatPesos } from "@/features/shared/money";
 import type { PriceRate } from "@/features/sessions/pricing";
 
@@ -40,10 +41,10 @@ export function IndividualSummary({ person }: { person: RegistrantSummary }) {
   </>;
 }
 
-export function WorkshopSummary({ title, dates, time, venue, reference, priceCentavos, priceRate }: {
-  title: string; dates: string; time: string; venue: string; reference: string; priceCentavos?: number; priceRate?: PriceRate;
+export function WorkshopSummary({ title, dates, time, venue, reference, priceCentavos, priceRate, embedded = false }: {
+  title: string; dates: string; time: string; venue: string; reference: string; priceCentavos?: number; priceRate?: PriceRate; embedded?: boolean;
 }) {
-  return <Section style={{ backgroundColor: "#faf9f8", border: "1px solid #e8e5e2", padding: "16px", margin: "24px 0" }}>
+  return <Section style={{ backgroundColor: "#faf9f8", border: embedded ? undefined : "1px solid #e8e5e2", borderRadius: "8px", padding: embedded ? "0" : "16px", margin: embedded ? "0" : "24px 0" }}>
     <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed" }}><tbody><tr>
       <td style={{ verticalAlign: "top", overflowWrap: "anywhere" }}>
         <Text style={{ fontSize: "12px", color: "#746c65", lineHeight: "18px", margin: "0 0 4px" }}>Workshop</Text>
@@ -60,27 +61,30 @@ export function WorkshopSummary({ title, dates, time, venue, reference, priceCen
   </Section>;
 }
 
-function NonRefundable() {
-  return <Text style={{ color: "#980f09", fontSize: "12px", lineHeight: "18px", margin: "-16px 0 24px", textAlign: "right" }}>*non-refundable</Text>;
-}
-
-export function GroupSummary({ participants, quote }: { participants: ParticipantSummary[]; quote: BookingQuoteSummary }) {
+export function GroupSummary({ participants, quote, workshop }: { participants: ParticipantSummary[]; quote: BookingQuoteSummary; workshop?: ReactNode }) {
   return <>
-    <SummaryDivider />
+    <Section style={{ backgroundColor: "#faf9f8", border: "1px solid #e8e5e2", borderRadius: "8px", padding: "16px", margin: "24px 0 12px" }}>
+    {workshop}
+    <Hr style={{ borderColor: "#e8e5e2", margin: "16px 0" }} />
+    <Text style={{ fontSize: "14px", lineHeight: "20px", margin: "0 0 12px" }}>Registrant details</Text>
     <table aria-label="Group participants" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed", borderCollapse: "collapse", fontSize: "12px", lineHeight: "18px", backgroundColor: "#faf9f8" }}>
       <thead><tr>{["#", "Name", "Email", "Mobile"].map((label, index) => <th key={label} scope="col" style={{ textAlign: "left", padding: "10px 5px", width: ["7%", "29%", "36%", "28%"][index], backgroundColor: "#efedeb", fontWeight: 600 }}>{label}</th>)}</tr></thead>
       <tbody>{participants.map(person => <tr key={person.position}>
-        {[String(person.position + 1), <>{person.fullName}{person.role === "point_person" && <span style={{ display: "block", fontSize: "10px", color: "#980f09" }}>Point person</span>}</>, person.email, person.phone].map((value, index) =>
+        {[String(person.position + 1), <>{person.fullName}{person.role === "point_person" && <span style={{ display: "inline-block", padding: "1px 5px", borderRadius: "10px", backgroundColor: "#f4e6e3", fontSize: "10px", color: "#980f09" }}>Point person</span>}</>, person.email, person.phone].map((value, index) =>
           <td key={index} style={{ padding: "10px 5px", borderBottom: "1px solid #e8e5e2", verticalAlign: "top", overflowWrap: "anywhere", wordBreak: "break-word" }}>{value}</td>)}
       </tr>)}</tbody>
     </table>
-    <Section style={{ margin: "24px 0", padding: "16px", backgroundColor: "#faf7f6" }}>
-      <Text style={{ fontSize: "13px", lineHeight: "22px", margin: "0 0 10px" }}>{rateLabel(quote.priceRate)}: {formatPesos(quote.unitPriceCentavos)} × {quote.participantCount} people</Text>
-      <Text style={{ fontSize: "14px", lineHeight: "24px", margin: 0 }}>
-        Booking total {quote.discountPercent > 0 && <><span style={{ color: "#980f09" }}>({quote.discountPercent}% off)</span>{" "}<del style={{ color: "#746c65" }}>{formatPesos(quote.grossPriceCentavos)}</del>{" "}</>}
-        <strong style={{ color: "#980f09" }}>{formatPesos(quote.totalPriceCentavos)}</strong>
-      </Text>
     </Section>
-    <NonRefundable />
+    <Section style={{ margin: "0 0 24px", padding: "12px 16px", backgroundColor: "#faf9f8", border: "1px solid #e8e5e2", borderRadius: "8px" }}>
+      <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ fontSize: "13px", lineHeight: "22px" }}><tbody>
+        <tr><td style={{ paddingBottom: "8px" }}>{rateLabel(quote.priceRate)}</td><td style={{ textAlign: "right", paddingBottom: "8px" }}>{formatPesos(quote.unitPriceCentavos)} × {quote.participantCount} people</td></tr>
+        <tr><td style={{ borderTop: "1px solid #e8e5e2", paddingTop: "8px", verticalAlign: "top" }}>Booking total {quote.discountPercent > 0 && <span style={{ backgroundColor: "#f4e6e3", color: "#980f09", borderRadius: "10px", padding: "2px 5px", fontSize: "11px", display: "inline-block" }}>{quote.discountPercent}% off</span>}</td>
+        <td style={{ borderTop: "1px solid #e8e5e2", paddingTop: "8px", textAlign: "right", verticalAlign: "top" }}>
+          {quote.discountPercent > 0 && <><del style={{ color: "#746c65", fontSize: "12px" }}>{formatPesos(quote.grossPriceCentavos)}</del>{" "}</>}
+          <strong style={{ color: "#980f09", fontSize: "16px" }}>{formatPesos(quote.totalPriceCentavos)}</strong>
+          <Text style={{ fontSize: "11px", lineHeight: "16px", color: "#746c65", margin: 0 }}>*non-refundable</Text>
+        </td></tr>
+      </tbody></table>
+    </Section>
   </>;
 }

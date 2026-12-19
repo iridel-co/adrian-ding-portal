@@ -208,8 +208,7 @@ export function GroupRegistrationPaymentEmail({ booking, pointPerson, participan
   return <EmailLayout preview={`Group booking payment information for ${course.title}`} label="GROUP WORKSHOP REGISTRATION" title="Your group seats are reserved. Payment is pending.">
       <EmailParagraph>Hello {pointPerson.fullName},</EmailParagraph>
       <EmailParagraph>Your group workshop booking is saved and {booking.participantCount} seats are reserved. Payment is still pending. Please follow the payment instructions below.</EmailParagraph>
-      <WorkshopSummary title={course.title} reference={booking.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} />
-      <GroupSummary participants={participants} quote={booking} />
+      <GroupSummary participants={participants} quote={booking} workshop={<WorkshopSummary embedded title={course.title} reference={booking.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} />} />
       <EmailParagraph>{NO_REFUND_POLICY}</EmailParagraph>
       <EmailParagraph>Choose one of these payment accounts:</EmailParagraph>
       {destinations.map(({ account, qrUrl }, index) => <div key={index}>
@@ -232,8 +231,7 @@ export function GroupRegistrationAcknowledgmentEmail({ booking, pointPerson, par
   return <EmailLayout preview={`Group booking payment acknowledged for ${course.title}`} label="PAYMENT ACKNOWLEDGMENT" title="Your group seats are confirmed.">
       <EmailParagraph>Hello {pointPerson.fullName},</EmailParagraph>
       <EmailParagraph>Our staff have verified the bulk payment for your group booking. Your {booking.participantCount} seats are confirmed and the booking is now Paid.</EmailParagraph>
-      <WorkshopSummary title={course.title} reference={booking.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} />
-      <GroupSummary participants={participants} quote={booking} />
+      <GroupSummary participants={participants} quote={booking} workshop={<WorkshopSummary embedded title={course.title} reference={booking.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} />} />
       <EmailAmount label="Amount verified" amount={formatPesos(booking.paidAmountCentavos)} />
       <EmailParagraph>{NO_REFUND_POLICY}</EmailParagraph>
       <EmailParagraph>For questions, reply to this email and include your group booking reference.</EmailParagraph>
