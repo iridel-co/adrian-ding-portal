@@ -77,6 +77,7 @@ async function listPublishedCards(db: DbOrTx) {
       title: inhouseProgram.title,
       slug: inhouseProgram.slug,
       summary: inhouseProgram.summary,
+      overview: inhouseProgram.overview,
       usefulFor: inhouseProgram.usefulFor,
       imageFocusX: inhouseProgram.imageFocusX,
       imageFocusY: inhouseProgram.imageFocusY,

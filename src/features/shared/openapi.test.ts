@@ -66,6 +66,17 @@ describe("OpenAPI document", () => {
     });
   });
 
+  it("documents the program overview and training outline", () => {
+    expect(buildOpenApiDocument().components.schemas).toMatchObject({
+      Program: {
+        properties: {
+          overview: { type: "string" },
+          usefulFor: { type: "array", description: expect.stringContaining("training outline") }
+        }
+      }
+    });
+  });
+
   it("has an operation for every public route file", () => {
     const registered = PUBLIC_READ_OPERATIONS.map((operation) => operation.route).sort();
     expect(registered).toEqual(publicRouteIds());

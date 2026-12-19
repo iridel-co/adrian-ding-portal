@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Archive, FileText, Globe, ImageIcon, Undo2, UsersRound } from "lucide-react";
+import { Archive, FileText, Globe, ImageIcon, ListChecks, Undo2 } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import {
   programQueryOptions
 } from "@/features/corporate-trainings/functions";
 import {
+  OVERVIEW_MAX_LENGTH,
   PROGRAM_FIELD_LABELS,
   programPublishSchema,
   SUMMARY_MAX_LENGTH,
@@ -47,6 +48,7 @@ type ProgramForm = {
   title: string;
   slug: string;
   summary: string;
+  overview: string;
   image: PickedMedia | null;
   imageFocus: ImageFocus;
   usefulFor: string[];
@@ -64,6 +66,7 @@ function toForm(detail: ProgramDetail): ProgramForm {
     title: program.title,
     slug: program.slug,
     summary: program.summary,
+    overview: program.overview,
     image: detail.image,
     imageFocus: { x: program.imageFocusX, y: program.imageFocusY },
     usefulFor: program.usefulFor
@@ -201,7 +204,7 @@ function ProgramEditor({ detail }: { detail: ProgramDetail }) {
           label="Summary"
           htmlFor="summary"
           errors={fieldErrors.summary}
-          hint="One sentence. Shows on the card on desktop until a visitor hovers it."
+          hint="One or two sentences. Shows on the card on desktop until a visitor hovers it."
         >
           <Textarea
             id="summary"
@@ -211,13 +214,27 @@ function ProgramEditor({ detail }: { detail: ProgramDetail }) {
             onChange={(event) => setField("summary", event.target.value)}
           />
         </Field>
+        <Field
+          label="Course Overview"
+          htmlFor="overview"
+          errors={fieldErrors.overview}
+          hint="What the course is about. Shows on the card when a visitor hovers it."
+        >
+          <Textarea
+            id="overview"
+            rows={5}
+            maxLength={OVERVIEW_MAX_LENGTH}
+            value={values.overview}
+            onChange={(event) => setField("overview", event.target.value)}
+          />
+        </Field>
       </FormSection>
 
       <FormSection
-        icon={UsersRound}
-        title="Useful For"
+        icon={ListChecks}
+        title="Training Outline"
         errors={fieldErrors.usefulFor}
-        description="Who the program is for. Shows on the card."
+        description="The topics the program covers. Shows on the card."
       >
         <StringListField
           value={values.usefulFor}

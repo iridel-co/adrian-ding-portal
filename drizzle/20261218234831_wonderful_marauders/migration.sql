@@ -1,0 +1,1 @@
+ALTER TABLE "inhouse_program" ADD COLUMN "overview" text DEFAULT '' NOT NULL;

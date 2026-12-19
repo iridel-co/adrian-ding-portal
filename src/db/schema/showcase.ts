@@ -16,6 +16,7 @@ export const inhouseProgram = pgTable("inhouse_program", {
   slug: text("slug").notNull().unique(),
   title: text("title").notNull(),
   summary: text("summary").default("").notNull(),
+  overview: text("overview").default("").notNull(),
   imageMediaId: uuid("image_media_id").references(() => media.id, { onDelete: "restrict" }),
   imageFocusX: smallint("image_focus_x").default(50).notNull(),
   imageFocusY: smallint("image_focus_y").default(50).notNull(),
