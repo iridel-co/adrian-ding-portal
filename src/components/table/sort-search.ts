@@ -13,3 +13,28 @@ export function nextSort<K extends string>(
     offset: 0
   };
 }
+
+/* The sort after a header click on a list with its own default order: ascending, then descending, then no sort. */
+export function cycleSort<K extends string>(
+  current: { sort?: K; direction: SortDirection },
+  column: K
+): { sort?: K; direction: SortDirection } {
+  if (current.sort !== column) {
+    return {
+      sort: column,
+      direction: "asc"
+    };
+  }
+
+  if (current.direction === "asc") {
+    return {
+      sort: column,
+      direction: "desc"
+    };
+  }
+
+  return {
+    sort: undefined,
+    direction: "asc"
+  };
+}
