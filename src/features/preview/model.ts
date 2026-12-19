@@ -52,6 +52,7 @@ export const programPreviewModelSchema = z.object({
   title: z.string().nullable(),
   slug: z.string().nullable(),
   summary: z.string().nullable(),
+  overview: z.string().nullable(),
   image: imageSchema.nullable(),
   imageFocus: imageFocusSchema,
   usefulFor: z.array(z.string())
@@ -238,6 +239,7 @@ export type ProgramPreviewSource = {
   title: string;
   slug: string;
   summary: string;
+  overview: string;
   image: PreviewImage | null;
   imageFocus: ImageFocus;
   usefulFor: string[];
@@ -248,6 +250,7 @@ export function buildProgramPreview(program: ProgramPreviewSource): ProgramPrevi
     title: text(program.title),
     slug: text(program.slug),
     summary: text(program.summary),
+    overview: text(program.overview),
     image: program.image,
     imageFocus: program.imageFocus,
     usefulFor: list(program.usefulFor)

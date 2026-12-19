@@ -1,127 +1,169 @@
 /*
   Copies the "Programs we run in-house" section of the public /corporate-training page.
-  Below lg, or without a fine pointer, every card shows who it is for.
-  From lg with a fine pointer, a card shows its summary and widens on hover to show who it is for.
+  From lg the cards form a vertical stack. With a fine pointer, one card is open at a time:
+  a closed card shows its summary, and the open card grows to show its overview and training outline.
+  Below lg, or without a fine pointer, every card stays open, and below lg the cards form a horizontal rail.
 */
 import { cn } from "cn";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { Missing, PreviewImage } from "@/components/preview/placeholder";
 import { PROGRAMS_SECTION } from "@/components/preview/sample-content";
 import type { ProgramPreviewModel } from "@/features/preview/model";
 import { toObjectPosition } from "@/features/shared/image-focus";
 
-const HOVER_QUERY = "(min-width: 1024px) and (pointer: fine)";
-const COLLAPSED_BASIS = "22rem";
-const EXPANDED_BASIS = "34rem";
-const REVEAL_TRANSITION =
-  "grid transition-[grid-template-rows,opacity] duration-[420ms] ease-[cubic-bezier(0.33,1,0.68,1)] motion-reduce:transition-none";
+const STACK_QUERY = "(min-width: 1024px)";
+const FINE_POINTER_QUERY = "(pointer: fine)";
+const CARD_TRANSITION_MS = 420;
+const EASE = "ease-[cubic-bezier(0.33,1,0.68,1)]";
+const REVEAL_TRANSITION = `grid transition-[grid-template-rows,opacity] duration-[420ms] ${EASE} motion-reduce:transition-none`;
+const STAGGER_OFFSETS = ["lg:mr-[7%] lg:w-[93%]", "lg:ml-[7%] lg:w-[93%]"];
 
-function useCanHover() {
-  const [canHover, setCanHover] = useState(false);
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(false);
 
   useEffect(() => {
-    const query = window.matchMedia(HOVER_QUERY);
-    setCanHover(query.matches);
+    const mediaQuery = window.matchMedia(query);
+    setMatches(mediaQuery.matches);
 
-    const onChange = () => setCanHover(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+    const onChange = () => setMatches(mediaQuery.matches);
+    mediaQuery.addEventListener("change", onChange);
+    return () => mediaQuery.removeEventListener("change", onChange);
+  }, [query]);
 
-  return canHover;
+  return matches;
+}
+
+function Reveal({ isShown, className, children }: { isShown: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn(REVEAL_TRANSITION, isShown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+      <div className={cn("min-h-0 overflow-hidden", className)}>{children}</div>
+    </div>
+  );
+}
+
+function CardDetail({ model }: { model: ProgramPreviewModel }) {
+  return (
+    <>
+      <p className="text-sm leading-relaxed text-white/90">
+        {model.overview ?? <Missing className="text-white">Add a course overview</Missing>}
+      </p>
+      <p className="mt-4 text-sm font-semibold text-white">Training outline</p>
+      {model.usefulFor.length > 0 ? (
+        <ul className="mt-2 space-y-1.5">
+          {model.usefulFor.map((item, index) => (
+            <li key={index} className="flex gap-2.5 text-sm leading-snug text-white/90">
+              <Check className="mt-0.5 size-4 shrink-0 text-white/70" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Missing className="mt-2 text-white">Add a Training Outline item</Missing>
+      )}
+      <div className="mt-5 flex justify-end">
+        <span className="relative isolate inline-flex shrink-0 items-center gap-2 overflow-hidden rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-black/25">
+          Inquire
+          <ArrowRight className="size-4" />
+        </span>
+      </div>
+    </>
+  );
 }
 
 type ProgramCardProps = {
   model: ProgramPreviewModel;
-  canHover: boolean;
-  isExpanded: boolean;
-  onExpandedChange: (isExpanded: boolean) => void;
+  index: number;
+  isInteractive: boolean;
+  isOpen: boolean;
+  onOpen: () => void;
 };
 
-export function ProgramCard({ model, canHover, isExpanded, onExpandedChange }: ProgramCardProps) {
-  const showsDetail = !canHover || isExpanded;
+export function ProgramCard({ model, index, isInteractive, isOpen, onOpen }: ProgramCardProps) {
+  const showsDetail = !isInteractive || isOpen;
   const title = model.title ?? <Missing>Add a title</Missing>;
 
   return (
     <div
-      className="group relative h-[32rem] w-[82vw] max-w-[22rem] shrink-0 snap-start overflow-hidden rounded-3xl contain-layout lg:h-[34rem] lg:w-auto lg:max-w-none lg:flex-[0_0_22rem]"
-      style={
-        canHover
-          ? {
-              flex: `0 0 ${isExpanded ? EXPANDED_BASIS : COLLAPSED_BASIS}`,
-              transition: "flex-basis 420ms cubic-bezier(0.33, 1, 0.68, 1)"
-            }
-          : undefined
-      }
-      onMouseEnter={() => onExpandedChange(true)}
-      onMouseLeave={() => onExpandedChange(false)}
+      className={cn(
+        "group relative isolate flex min-h-[28rem] w-[78vw] max-w-96 shrink-0 snap-start scroll-mt-[calc(var(--nav-h)+1rem)] flex-col justify-end overflow-hidden rounded-3xl lg:w-auto lg:max-w-none lg:shrink",
+        `transition-[min-height] duration-[420ms] ${EASE} motion-reduce:transition-none`,
+        showsDetail ? "lg:min-h-[27rem]" : "lg:min-h-[11.5rem]",
+        STAGGER_OFFSETS[index % STAGGER_OFFSETS.length]
+      )}
+      onMouseEnter={() => isInteractive && onOpen()}
     >
       <PreviewImage
         image={model.image}
         objectPosition={toObjectPosition(model.imageFocus)}
         missingLabel="Add a card image"
-        className={cn(
-          "absolute inset-0 size-full transition-transform duration-500 motion-reduce:transition-none",
-          canHover && isExpanded ? "scale-[1.03]" : "scale-100"
-        )}
+        className="absolute inset-0 -z-10 size-full transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
       />
-      <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/35 to-black/10" />
       <div
         className={cn(
-          "absolute inset-0 bg-black/35 transition-opacity duration-300 motion-reduce:transition-none",
+          "absolute inset-0 -z-10 bg-linear-to-t transition-colors duration-300",
+          showsDetail ? "from-black/60 via-black/28 to-black/8" : "from-black/65 via-black/35 to-black/15"
+        )}
+      />
+      <div
+        className={cn(
+          "absolute inset-0 -z-10 bg-black/30 transition-opacity duration-300 motion-reduce:transition-none",
           showsDetail ? "opacity-100" : "opacity-0"
         )}
       />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 p-6 lg:p-8">
+      {isInteractive && (
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={`${model.title ?? "Program"}: course overview and training outline`}
+          className="absolute inset-0 z-10 cursor-pointer rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-inset"
+          onClick={onOpen}
+          onFocus={onOpen}
+        />
+      )}
+      <div className="pointer-events-none relative z-20 flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between lg:gap-8 lg:p-8 xl:gap-12">
         <h3
           className={cn(
-            "max-w-[15.5rem] text-xl leading-tight font-extrabold tracking-[-0.01em] text-balance text-white lg:text-[1.65rem]",
-            !canHover && "mx-auto mb-2 text-center lg:mx-0 lg:mb-0 lg:shrink-0 lg:text-left"
+            "text-xl leading-tight tracking-[-0.01em] text-balance text-white lg:shrink-0 lg:text-[1.65rem]",
+            isInteractive
+              ? "font-semibold lg:max-w-60"
+              : "mx-auto mb-2 max-w-[15.5rem] text-center font-extrabold lg:mx-0 lg:mb-0 lg:text-left"
           )}
         >
           {title}
         </h3>
-        {canHover && (
-          <div className={cn(REVEAL_TRANSITION, isExpanded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100")}>
-            <div className="min-h-0 overflow-hidden">
-              <p className="max-w-[15.5rem] text-sm leading-relaxed text-white/85 lg:text-base">
+        <div className="w-full lg:max-w-sm">
+          {isInteractive && (
+            <Reveal isShown={!isOpen}>
+              <p className="text-right text-sm leading-relaxed text-white/85 xl:text-base">
                 {model.summary ?? <Missing>Add a summary</Missing>}
               </p>
-            </div>
-          </div>
-        )}
-        <div
-          className={cn(REVEAL_TRANSITION, showsDetail ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className={cn("w-full pt-1", canHover && "lg:w-[30rem]")}>
-              <p className="text-sm font-semibold text-white">Useful for</p>
-              {model.usefulFor.length > 0 ? (
-                <ul className="mt-2 space-y-1.5">
-                  {model.usefulFor.map((item, index) => (
-                    <li key={index} className="flex gap-2.5 text-sm leading-snug text-white/90">
-                      <Check className="mt-0.5 size-4 shrink-0 text-white/70" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Missing className="mt-2 text-white">Add who it's useful for</Missing>
-              )}
-              <div className="mt-5 flex justify-end">
-                <span className="relative isolate inline-flex shrink-0 items-center gap-2 overflow-hidden rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-black/25">
-                  Inquire
-                  <ArrowRight className="size-4" />
-                </span>
-              </div>
-            </div>
-          </div>
+            </Reveal>
+          )}
+          <Reveal isShown={showsDetail}>
+            <CardDetail model={model} />
+          </Reveal>
         </div>
       </div>
     </div>
   );
+}
+
+function useScrollEdges(railRef: RefObject<HTMLDivElement | null>) {
+  const [edges, setEdges] = useState({ isAtStart: true, isAtEnd: false });
+
+  const updateEdges = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+
+    setEdges({
+      isAtStart: rail.scrollLeft <= 1,
+      isAtEnd: rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1
+    });
+  };
+
+  return { edges, updateEdges };
 }
 
 type ProgramSectionPreviewProps = {
@@ -129,90 +171,81 @@ type ProgramSectionPreviewProps = {
   editedIndex: number;
 };
 
-/* The section with its heading, intro and card row, scrolled so the edited card shows. */
+/* The section with its heading, intro and cards, with the edited card open and in view. */
 export function ProgramSectionPreview({ cards, editedIndex }: ProgramSectionPreviewProps) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const canHover = useCanHover();
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-  const [scrollEdges, setScrollEdges] = useState({ isAtStart: true, isAtEnd: false });
+  const railRef = useRef<HTMLDivElement>(null);
+  const isStacked = useMediaQuery(STACK_QUERY);
+  const hasFinePointer = useMediaQuery(FINE_POINTER_QUERY);
+  const isInteractive = isStacked && hasFinePointer;
+  const [openIndex, setOpenIndex] = useState(editedIndex);
+  const { edges, updateEdges } = useScrollEdges(railRef);
+
+  useEffect(() => setOpenIndex(editedIndex), [editedIndex]);
 
   useEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
+    const rail = railRef.current;
+    const firstCard = rail?.children[0];
+    const editedCard = rail?.children[editedIndex];
+    if (!rail || !(firstCard instanceof HTMLElement) || !(editedCard instanceof HTMLElement)) return;
 
-    const scrollToEditedCard = () => {
-      const firstCard = row.children[0];
-      const editedCard = row.children[editedIndex];
-      if (!(firstCard instanceof HTMLElement) || !(editedCard instanceof HTMLElement)) return;
+    if (isStacked) {
+      const scrollToEditedCard = () => editedCard.scrollIntoView({ block: "start" });
+      scrollToEditedCard();
 
-      row.scrollTo({ left: editedCard.offsetLeft - firstCard.offsetLeft });
-    };
+      /* The other cards collapse with a transition when hover turns on, which moves the edited card. */
+      const timer = window.setTimeout(scrollToEditedCard, CARD_TRANSITION_MS);
+      return () => window.clearTimeout(timer);
+    }
 
-    scrollToEditedCard();
-    window.addEventListener("resize", scrollToEditedCard);
-    return () => window.removeEventListener("resize", scrollToEditedCard);
-  }, [editedIndex]);
-
-  const updateScrollEdges = () => {
-    const row = rowRef.current;
-    if (!row) return;
-
-    setScrollEdges({
-      isAtStart: row.scrollLeft <= 1,
-      isAtEnd: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1
-    });
-  };
+    rail.scrollTo({ left: editedCard.offsetLeft - firstCard.offsetLeft });
+  }, [editedIndex, isStacked, isInteractive]);
 
   const scrollByCard = (direction: 1 | -1) => {
-    rowRef.current?.scrollBy({ left: direction * 360, behavior: "smooth" });
+    const rail = railRef.current;
+    const firstCard = rail?.firstElementChild;
+    if (!rail || !(firstCard instanceof HTMLElement)) return;
+
+    const gap = parseFloat(getComputedStyle(rail).columnGap) || 0;
+    rail.scrollBy({ left: direction * (firstCard.offsetWidth + gap), behavior: "smooth" });
   };
 
   return (
     <section className="bg-muted/40 py-24 lg:py-36">
-      <div className="mx-auto max-w-7xl px-6 sm:px-8">
-        <div className="mb-10 flex flex-col gap-6 lg:mb-14 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <h2 className="font-display text-[2.5rem] leading-[1.05] tracking-[-0.02em] lg:text-[3.5rem]">
-              Programs <span className="text-brand">we run in-house</span>
-            </h2>
-            <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
-              {PROGRAMS_SECTION.intro}
-              {canHover && ` ${PROGRAMS_SECTION.hoverHint}`}
-            </p>
-          </div>
-          <div className="hidden items-center gap-2.5 lg:flex">
-            <ScrollButton
-              label="Previous programmes"
-              isDisabled={scrollEdges.isAtStart}
-              onClick={() => scrollByCard(-1)}
-            >
-              <ArrowLeft className="size-5" />
-            </ScrollButton>
-            <ScrollButton
-              label="Next programmes"
-              isDisabled={scrollEdges.isAtEnd}
-              onClick={() => scrollByCard(1)}
-            >
-              <ArrowRight className="size-5" />
-            </ScrollButton>
-          </div>
+      <div className="mx-auto w-full max-w-7xl px-6 sm:px-8">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-[2.5rem] leading-[1.05] tracking-[-0.02em] lg:text-[3.5rem]">
+            Programs <span className="text-brand">we run in-house</span>
+          </h2>
+          <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
+            {PROGRAMS_SECTION.intro}
+            {isInteractive && ` ${PROGRAMS_SECTION.hoverHint}`}
+          </p>
         </div>
-      </div>
-      <div
-        ref={rowRef}
-        onScroll={updateScrollEdges}
-        className="no-scrollbar flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-1 sm:scroll-px-8 sm:px-8 lg:snap-none lg:scroll-px-0 lg:gap-5 lg:pr-0 lg:pb-0 lg:pl-10"
-      >
-        {cards.map((card, index) => (
-          <ProgramCard
-            key={index}
-            model={card}
-            canHover={canHover}
-            isExpanded={expandedIndex === index}
-            onExpandedChange={(isExpanded) => setExpandedIndex(isExpanded ? index : null)}
-          />
-        ))}
-        <div aria-hidden="true" className="w-px shrink-0 lg:w-8" />
+        <div
+          ref={railRef}
+          onScroll={updateEdges}
+          className="no-scrollbar -mx-6 mt-12 flex snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 pb-1 sm:-mx-8 sm:scroll-px-8 sm:px-8 lg:mx-0 lg:snap-none lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+        >
+          {cards.map((card, index) => (
+            <ProgramCard
+              key={index}
+              model={card}
+              index={index}
+              isInteractive={isInteractive}
+              isOpen={openIndex === index}
+              onOpen={() => setOpenIndex(index)}
+            />
+          ))}
+        </div>
+        <div className="mt-5 flex items-center justify-end gap-2.5 lg:hidden">
+          <span className="mr-auto text-sm text-muted-foreground">More programs</span>
+          <ScrollButton label="Previous programs" isDisabled={edges.isAtStart} onClick={() => scrollByCard(-1)}>
+            <ArrowLeft className="size-5" />
+          </ScrollButton>
+          <ScrollButton label="Next programs" isDisabled={edges.isAtEnd} onClick={() => scrollByCard(1)}>
+            <ArrowRight className="size-5" />
+          </ScrollButton>
+        </div>
       </div>
     </section>
   );
