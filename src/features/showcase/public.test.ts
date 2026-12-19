@@ -35,6 +35,7 @@ describe("toPublicProgram", () => {
     slug: "leadership",
     title: "Leadership Training & Development",
     summary: "For new managers.",
+    overview: "Two days on leading people and running a team.",
     imageFocusX: 30,
     imageFocusY: 70,
     usefulFor: ["New and first-time managers"]
@@ -53,6 +54,7 @@ describe("toPublicProgram", () => {
       slug: "leadership",
       title: "Leadership Training & Development",
       summary: "For new managers.",
+      overview: "Two days on leading people and running a team.",
       image: {
         url: "https://cdn.example.com/programs/leadership.jpg",
         alt: "Managers in a session",
@@ -62,6 +64,12 @@ describe("toPublicProgram", () => {
       imageFocus: { x: 30, y: 70 },
       usefulFor: ["New and first-time managers"]
     });
+  });
+
+  it("returns an empty overview when the program has none", () => {
+    const programWithoutOverview = { ...program, overview: "" };
+
+    expect(toPublicProgram({ program: programWithoutOverview, image }, toUrl).overview).toBe("");
   });
 
   it("returns a null image when the image is archived", () => {

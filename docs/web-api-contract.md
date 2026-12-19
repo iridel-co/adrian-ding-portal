@@ -49,7 +49,7 @@ slug resources return 404. The OpenAPI schemas define every response field.
 | `GET /api/public/profile` | Optional `statsPage=home\|about\|corporate\|inquiry` | Profile object. Hero, biography, contacts, social links, stats, timeline, credentials and corporate primer. |
 | `GET /api/public/workshops` | Optional `tag=<name>`, `upcoming=true\|false` | Workshop list with `slug`, `title`, `summary`, `heroImage`, `tags`, `defaultPrice`, `nextSession`. Home cards and workshop listing. |
 | `GET /api/public/workshops/:slug` | Required path slug | Workshop detail with copy, outcomes, curriculum, inclusions, primer, defaults and `sessions`. Detail and registration selection. |
-| `GET /api/public/programs` | None | Corporate program array with `id`, `slug`, `title`, `summary`, `image`, `usefulFor`. Program cards and form choices. |
+| `GET /api/public/programs` | None | Corporate program array with `id`, `slug`, `title`, `summary`, `overview`, `image`, `imageFocus`, `usefulFor`. `overview` is the course overview for the open card, or `""` when the program has none. `usefulFor` holds the training outline items; show them under the label "Training outline". Program cards and form choices. |
 | `GET /api/public/programs/:slug` | Required path slug | One program in the same shape. Resolves `?program=<slug>` links. |
 | `GET /api/public/clients` | Optional `industry=<UUID>`, `featured=true\|false` | Client array with `id`, `name`, `logo`, `industry`, `isFeatured`. Logo walls. |
 | `GET /api/public/industries` | None | `{ id, name }[]` for client filter tabs, in display order. Staff manage clients in Content → Client logos and the groups in Content → Logo groups. |

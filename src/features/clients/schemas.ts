@@ -33,6 +33,9 @@ export const CLIENT_FIELD_LABELS: FieldLabels = {
 
 export const statusFilterSchema = z.enum(["active", ...contentStatus.enumValues]);
 
+/* The columns the CMS logo list can sort by. Without one, the list keeps the logo wall order. */
+export const clientListSort = z.enum(["name", "group"]);
+
 export const listInput = z.object({
   status: statusFilterSchema.default("active")
 });

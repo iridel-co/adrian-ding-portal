@@ -138,7 +138,8 @@ function ClientEditor({ detail }: { detail: ClientDetail }) {
               <p className="text-xs font-medium text-muted-foreground">On the logo wall</p>
               <LogoTile logo={values.logo} size="lg" />
               <p className="text-xs text-muted-foreground">
-                Use a logo that shows the company name, on a transparent background. PNG or SVG works best.
+                Use a WEBP logo that shows the company name, on a transparent background. PNG and SVG files
+                still work.
               </p>
             </div>
           </FormSection>

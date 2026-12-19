@@ -193,13 +193,18 @@ export const programSchema = z
     slug: z.string(),
     title: z.string(),
     summary: z.string(),
+    overview: z
+      .string()
+      .describe("The course overview, shown when a visitor opens the card. Empty when the program has none."),
     image: mediaSchema.nullable(),
     imageFocus: z
       .object({ x: z.number().int(), y: z.number().int() })
       .describe(
         "Spot on the image, in % from the top-left (0 to 100), that must stay in view. Use as CSS object-position: `${x}% ${y}%`"
       ),
-    usefulFor: z.array(z.string())
+    usefulFor: z
+      .array(z.string())
+      .describe("The training outline: the topics the program covers, in order.")
   })
   .meta({ id: "Program" });
 

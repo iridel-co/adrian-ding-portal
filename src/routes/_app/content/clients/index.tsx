@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Building2, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { LogoTile } from "@/components/cms/logo-tile";
-import { ContentListPage, EmptyState, FilterTabs } from "@/components/cms/content-list-page";
+import { ContentListPage, EmptyState, FilterTabs, SearchInput } from "@/components/cms/content-list-page";
 import { ContentBulkActions, ContentRowActions } from "@/components/cms/content-status-actions";
 import { CreateDialogContent } from "@/components/cms/create-dialog";
 import { Field } from "@/components/cms/form-section";
@@ -16,6 +16,8 @@ import { useFormErrors } from "@/components/cms/use-form-errors";
 import { ReadState } from "@/components/table/read-state";
 import { ActionsHead, RowActions, SelectAllHead, SelectCell, useRowSelection } from "@/components/table/row-actions";
 import { SelectionBar } from "@/components/table/selection-bar";
+import { cycleSort } from "@/components/table/sort-search";
+import { SortableTableHead } from "@/components/table/sortable-table-head";
 import { TableCard } from "@/components/table/table-card";
 import { TableSkeleton } from "@/components/table/table-skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -30,18 +32,29 @@ import {
   type ClientListItem,
   clientsQueryOptions
 } from "@/features/clients/functions";
-import type { statusFilterSchema } from "@/features/clients/schemas";
+import { type ClientListSort, canReorderClients, viewClientRows } from "@/features/clients/list-view";
+import { clientListSort, statusFilterSchema } from "@/features/clients/schemas";
 import type { ContentStatus } from "@/features/shared/content-status";
 import { errorMessage } from "@/features/shared/error-message";
 
 const NAME_FIELDS = ["name"];
 
+const searchSchema = z.object({
+  status: statusFilterSchema.catch("active").default("active"),
+  search: z.string().trim().catch("").default(""),
+  sort: clientListSort.optional().catch(undefined),
+  direction: z.enum(["asc", "desc"]).catch("asc").default("asc")
+});
+
+type ClientSearch = z.output<typeof searchSchema>;
+
 export const Route = createFileRoute("/_app/content/clients/")({
+  validateSearch: searchSchema,
   head: () => ({ meta: [{ title: "Client logos" }] }),
   component: ClientsPage
 });
 
-type StatusFilter = z.infer<typeof statusFilterSchema>;
+type StatusFilter = ClientSearch["status"];
 
 type ClientRow = ClientListItem & { title: string };
 
@@ -52,21 +65,36 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "archived", label: "Archived" }
 ];
 
-const COLUMNS = [
+type Column = {
+  label: string;
+  sort?: ClientListSort;
+  className?: string;
+};
+
+const COLUMNS: Column[] = [
   { label: "Logo", className: "w-20 sm:w-28" },
-  { label: "Company" },
-  { label: "Group", className: "hidden md:table-cell" },
+  { sort: "name", label: "Company" },
+  { sort: "group", label: "Group", className: "hidden md:table-cell" },
   { label: "Status" }
 ];
 
+const DESCRIPTION = "The company logos on the website's client logo wall.";
+
 function ClientsPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [text, setText] = useState(search.search);
+  useEffect(() => setText(search.search), [search.search]);
+
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<StatusFilter>("active");
-  const listOptions = clientsQueryOptions({ status });
+  const listOptions = clientsQueryOptions({ status: search.status });
   const clients = useQuery(listOptions);
-  const rows: ClientRow[] | undefined = clients.data?.map((item) => ({ ...item, title: item.name }));
-  const isOrderable = status === "active";
+  const allRows: ClientRow[] | undefined = clients.data?.map((item) => ({ ...item, title: item.name }));
+  const rows = allRows && viewClientRows(allRows, search);
+  const isOrderable = canReorderClients(search);
+  const isUnfiltered = search.status === "active" && search.search === "";
   const columns = isOrderable ? [{ label: "", className: "w-10" }, ...COLUMNS] : COLUMNS;
+  const updateSearch = (changes: Partial<ClientSearch>) => void navigate({ search: { ...search, ...changes } });
   const selection = useRowSelection(rows ?? []);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["clients"] });
   const statusProps = {
@@ -89,13 +117,32 @@ function ClientsPage() {
   return (
     <ContentListPage
       title="Client logos"
-      description={
-        isOrderable
-          ? "The company logos on the website's client logo wall. Drag rows to set the logo order."
-          : "The company logos on the website's client logo wall."
-      }
+      description={isOrderable ? `${DESCRIPTION} Drag rows to set the logo order.` : DESCRIPTION}
       action={<NewClientDialog />}
-      filters={<FilterTabs label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />}
+      filters={
+        <>
+          <FilterTabs
+            label="Status"
+            value={search.status}
+            options={STATUS_OPTIONS}
+            onChange={(status: StatusFilter) => updateSearch({ status })}
+          />
+          <form
+            className="sm:ml-auto"
+            onSubmit={(event) => {
+              event.preventDefault();
+              updateSearch({ search: text });
+            }}
+          >
+            <SearchInput
+              placeholder="Search by company"
+              aria-label="Search logos"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </form>
+        </>
+      }
     >
       <ReadState
         pending={clients.isPending}
@@ -107,7 +154,9 @@ function ClientsPage() {
       />
       {rows &&
         (rows.length === 0 ? (
-          <EmptyState icon={Building2}>{isOrderable ? "No client logos yet." : "No logos match this filter."}</EmptyState>
+          <EmptyState icon={Building2}>
+            {isUnfiltered ? "No client logos yet." : "No logos match this filter."}
+          </EmptyState>
         ) : (
           <TableCard>
             {selection.selected.length > 0 && (
@@ -133,9 +182,7 @@ function ClientsPage() {
                   {isOrderable && <TableHead className="w-10" />}
                   <SelectAllHead selection={selection} label="Select all logos" />
                   {COLUMNS.map((column) => (
-                    <TableHead key={column.label} className={column.className}>
-                      {column.label}
-                    </TableHead>
+                    <ClientHead key={column.label} column={column} search={search} onSort={updateSearch} />
                   ))}
                   <ActionsHead />
                 </TableRow>
@@ -163,6 +210,31 @@ function ClientsPage() {
           </TableCard>
         ))}
     </ContentListPage>
+  );
+}
+
+type ClientHeadProps = {
+  column: Column;
+  search: ClientSearch;
+  onSort: (changes: Partial<ClientSearch>) => void;
+};
+
+function ClientHead({ column, search, onSort }: ClientHeadProps) {
+  const { sort } = column;
+
+  if (!sort) {
+    return <TableHead className={column.className}>{column.label}</TableHead>;
+  }
+
+  return (
+    <SortableTableHead
+      className={column.className}
+      active={search.sort === sort}
+      direction={search.direction}
+      onClick={() => onSort(cycleSort(search, sort))}
+    >
+      {column.label}
+    </SortableTableHead>
   );
 }
 

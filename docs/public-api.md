@@ -224,6 +224,10 @@ The `/corporate-training` page on the public site uses these endpoints:
 An unknown or unpublished `?program=` slug returns 404.
 The form can then open with no program selected.
 
+Each program card shows `title` and `summary` when it is closed.
+An open card shows `overview` and the `usefulFor` items under the label "Training outline".
+`overview` is an empty string when the program has none. Hide the overview block then.
+
 ## Code layout
 
 | Part | Location |

@@ -163,6 +163,7 @@ const program = {
   title: " Inspirational Keynotes ",
   slug: "inspirational-keynotes",
   summary: " Story-led keynotes. ",
+  overview: "  A keynote built around the event theme.  ",
   image: null,
   imageFocus: { x: 30, y: 70 },
   usefulFor: [" Sales summits ", "", "Kick-offs"]
@@ -174,6 +175,7 @@ function publishedCard(id: string) {
     title: id,
     slug: id,
     summary: "",
+    overview: "",
     image: { url: `https://cdn.example.com/${id}.jpg`, alt: id },
     imageFocus: { x: 50, y: 50 },
     usefulFor: ["Teams"]
@@ -186,6 +188,7 @@ describe("buildProgramPreview", () => {
       title: "Inspirational Keynotes",
       slug: null,
       summary: "Story-led keynotes.",
+      overview: "A keynote built around the event theme.",
       image: null,
       imageFocus: { x: 30, y: 70 },
       usefulFor: ["Sales summits", "Kick-offs"]
