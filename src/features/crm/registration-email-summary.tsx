@@ -1,4 +1,5 @@
-import { Hr, Section, Text } from "react-email";
+import { Hr, Link, Section, Text } from "react-email";
+import { EmailDetails } from "./email-layout";
 import type { ReactNode } from "react";
 import { formatPesos } from "@/features/shared/money";
 import type { PriceRate } from "@/features/sessions/pricing";
@@ -26,38 +27,39 @@ export function SummaryDivider() {
   return <Hr style={{ borderColor: "#e8e5e2", margin: "24px 0" }} />;
 }
 
-export function IndividualSummary({ person }: { person: RegistrantSummary }) {
+export function IndividualSummary({ person, workshop }: { person: RegistrantSummary; workshop?: ReactNode }) {
   const rows = registrantRows(person);
-  return <>
-    <SummaryDivider />
-    <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed", backgroundColor: "#faf9f8", border: "1px solid #e8e5e2", marginBottom: "24px" }}><tbody>
-      {[[rows[0], rows[1]], [rows[2], rows[3]]].map((row, index) => <tr key={index}>
-        {row.map(([label, value]) => <td key={label} width="50%" style={{ padding: "12px", verticalAlign: "top", overflowWrap: "anywhere", wordBreak: "break-word" }}>
-          <Text style={{ color: "#746c65", fontSize: "12px", lineHeight: "18px", margin: "0 0 4px" }}>{label}</Text>
-          <Text style={{ fontSize: "14px", lineHeight: "20px", margin: 0 }}>{value}</Text>
+  return <Section style={{ backgroundColor: "#f9f9f9", border: "1px solid #ededed", borderRadius: "8px", padding: "16px", margin: "24px 0", color: "#222222" }}>
+    {workshop}
+    <Hr style={{ borderColor: "#e8e5e2", margin: "16px 0" }} />
+    <Text style={{ fontSize: "14px", lineHeight: "20px", margin: "0 0 12px" }}>Registrant details</Text>
+    <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed" }}><tbody>
+      {[rows.slice(0, 2), rows.slice(2)].map((pair, index) => <tr key={index}>
+        {pair.map(([label, value]) => <td className="registrant-detail" key={label} width="50%" style={{ padding: "0 12px 14px 0", verticalAlign: "top", overflowWrap: "anywhere", wordBreak: "break-word" }}>
+          <Text style={{ color: "#555555", fontSize: "12px", fontWeight: 400, lineHeight: "16px", margin: "0 0 4px" }}>{label === "Mobile" ? "Mobile number" : label}</Text>
+          <Text style={{ fontSize: "14px", fontWeight: 500, lineHeight: "20px", margin: 0 }}>{label === "Email" ? <Link href={`mailto:${value}`} style={{ color: "#222222", textDecoration: "none" }}>{value}</Link> : value}</Text>
         </td>)}
       </tr>)}
     </tbody></table>
-  </>;
+  </Section>;
 }
 
-export function WorkshopSummary({ title, dates, time, venue, reference, priceCentavos, priceRate, embedded = false }: {
-  title: string; dates: string; time: string; venue: string; reference: string; priceCentavos?: number; priceRate?: PriceRate; embedded?: boolean;
+export function WorkshopSummary({ title, dates, time, venue, reference, priceCentavos, priceRate, embedded = false, reviewStyle = false }: {
+  title: string; dates: string; time: string; venue: string; reference: string; priceCentavos?: number; priceRate?: PriceRate; embedded?: boolean; reviewStyle?: boolean;
 }) {
-  return <Section style={{ backgroundColor: "#faf9f8", border: embedded ? undefined : "1px solid #e8e5e2", borderRadius: "8px", padding: embedded ? "0" : "16px", margin: embedded ? "0" : "24px 0" }}>
+  return <Section style={{ backgroundColor: reviewStyle ? "#f9f9f9" : "#faf9f8", border: embedded ? undefined : "1px solid #e8e5e2", borderRadius: "8px", padding: embedded ? "0" : "16px", margin: embedded ? "0" : "24px 0" }}>
     <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed" }}><tbody><tr>
       <td style={{ verticalAlign: "top", overflowWrap: "anywhere" }}>
         <Text style={{ fontSize: "12px", color: "#746c65", lineHeight: "18px", margin: "0 0 4px" }}>Workshop</Text>
-        <Text style={{ fontSize: "17px", fontWeight: 600, lineHeight: "24px", margin: 0 }}>{title}</Text>
+        <Text style={{ fontSize: reviewStyle ? "16px" : "17px", fontWeight: 600, lineHeight: "24px", margin: 0 }}>{title}</Text>
       </td>
-      {priceCentavos !== undefined && <td width="42%" style={{ textAlign: "right", verticalAlign: "top", paddingLeft: "12px" }}>
-        <Text style={{ color: "#980f09", fontSize: "18px", lineHeight: "24px", fontWeight: 600, margin: 0 }}>{formatPesos(priceCentavos)}</Text>
+      {priceCentavos !== undefined && <td width={reviewStyle ? "32%" : "42%"} style={{ textAlign: "right", verticalAlign: "top", paddingLeft: "12px" }}>
+        <Text style={{ color: "#980f09", fontSize: reviewStyle ? "14px" : "18px", lineHeight: "20px", fontWeight: reviewStyle ? 500 : 600, margin: 0 }}>{formatPesos(priceCentavos)}</Text>
         <Text style={{ fontSize: "11px", lineHeight: "16px", margin: 0 }}>{rateLabel(priceRate)}</Text>
-        <Text style={{ color: "#980f09", fontSize: "11px", lineHeight: "16px", margin: 0 }}>*non-refundable</Text>
+        <Text style={{ color: reviewStyle ? "#555555" : "#980f09", fontSize: "11px", lineHeight: "16px", margin: 0 }}>*non-refundable</Text>
       </td>}
     </tr></tbody></table>
-    <Text style={{ color: "#746c65", fontSize: "13px", lineHeight: "21px", margin: "12px 0 0", overflowWrap: "anywhere" }}>Dates: {dates}<br />Time: {time}<br />Venue: {venue}</Text>
-    <Text style={{ color: "#746c65", fontSize: "12px", lineHeight: "18px", margin: "10px 0 0" }}>Reference: {reference}</Text>
+    <EmailDetails rows={[["Dates", dates], ["Time", time], ["Venue", venue], ["Reference", reference]]} />
   </Section>;
 }
 
@@ -70,7 +72,7 @@ export function GroupSummary({ participants, quote, workshop }: { participants: 
     <table aria-label="Group participants" width="100%" cellPadding="0" cellSpacing="0" style={{ tableLayout: "fixed", borderCollapse: "collapse", fontSize: "12px", lineHeight: "18px", backgroundColor: "#faf9f8" }}>
       <thead><tr>{["#", "Name", "Email", "Mobile"].map((label, index) => <th key={label} scope="col" style={{ textAlign: "left", padding: "10px 5px", width: ["7%", "29%", "36%", "28%"][index], backgroundColor: "#efedeb", fontWeight: 600 }}>{label}</th>)}</tr></thead>
       <tbody>{participants.map(person => <tr key={person.position}>
-        {[String(person.position + 1), <>{person.fullName}{person.role === "point_person" && <span style={{ display: "inline-block", padding: "1px 5px", borderRadius: "10px", backgroundColor: "#f4e6e3", fontSize: "10px", color: "#980f09" }}>Point person</span>}</>, person.email, person.phone].map((value, index) =>
+        {[String(person.position + 1), <>{person.fullName}{person.role === "point_person" && <> <span style={{ display: "inline-block", marginLeft: "4px", padding: "1px 5px", borderRadius: "10px", backgroundColor: "#f4e6e3", fontSize: "10px", color: "#980f09" }}>Point person</span></>}</>, person.email, person.phone].map((value, index) =>
           <td key={index} style={{ padding: "10px 5px", borderBottom: "1px solid #e8e5e2", verticalAlign: "top", overflowWrap: "anywhere", wordBreak: "break-word" }}>{value}</td>)}
       </tr>)}</tbody>
     </table>
