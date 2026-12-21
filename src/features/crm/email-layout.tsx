@@ -11,7 +11,7 @@ export function EmailLayout({ internal = false, preview, label, title, children 
 }) {
   return <Html lang="en"><Head>
     <meta name="color-scheme" content="light" />
-    <style>{'@media only screen and (max-width:600px){.email-content>tbody>tr>td{padding:28px 20px!important}.email-title{font-size:32px!important}}'}</style>
+    <style>{'@media only screen and (max-width:600px){.email-content>tbody>tr>td{padding:28px 20px!important}.email-title{font-size:32px!important}}@media only screen and (max-width:420px){.registrant-detail{display:block!important;width:100%!important;padding-right:0!important}}'}</style>
   </Head><Preview>{preview}</Preview>
     <Body style={{ backgroundColor: internal ? "#f7f6f4" : "#f5f4f2", color: ink, fontFamily: sans, margin: "0", padding: "32px 12px" }}>
       <Container style={{ maxWidth: "600px", backgroundColor: "#ffffff", border: "1px solid #e8e5e2", borderRadius: internal ? "6px" : "2px", overflow: "hidden" }}>

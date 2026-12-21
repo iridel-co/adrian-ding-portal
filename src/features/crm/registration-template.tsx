@@ -245,8 +245,7 @@ export function RegistrationPaymentEmail({ registrant, course, session, destinat
       <EmailParagraph>Hello {registrant.fullName},</EmailParagraph>
       <EmailParagraph>Your workshop registration is saved and your seat is reserved. Payment is still pending. Please follow the payment instructions below.</EmailParagraph>
       <EmailParagraph>Please complete payment within 48 hours of registering. If payment is not received within that time, our staff will cancel your registration and release your seat.</EmailParagraph>
-      <WorkshopSummary title={course.title} reference={registrant.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} priceCentavos={registrant.priceCentavos} priceRate={registrant.priceRate} />
-      <IndividualSummary person={registrant} />
+      <IndividualSummary person={registrant} workshop={<WorkshopSummary embedded reviewStyle title={course.title} reference={registrant.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} priceCentavos={registrant.priceCentavos} priceRate={registrant.priceRate} />} />
       <EmailParagraph>{NO_REFUND_POLICY}</EmailParagraph>
       <EmailParagraph>Choose one of these payment accounts:</EmailParagraph>
       {destinations.map(({ account, qrUrl }, index) => <div key={index}>
@@ -268,8 +267,7 @@ export function RegistrationAcknowledgmentEmail({ registrant, course, session }:
   return <EmailLayout preview={`Payment acknowledged for ${course.title}`} label="PAYMENT ACKNOWLEDGMENT" title="Your seat is confirmed.">
       <EmailParagraph>Hello {registrant.fullName},</EmailParagraph>
       <EmailParagraph>Our staff have verified your payment. Your workshop registration is now Paid and your seat is confirmed.</EmailParagraph>
-      <WorkshopSummary title={course.title} reference={registrant.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} priceCentavos={registrant.priceCentavos} priceRate={registrant.priceRate} />
-      <IndividualSummary person={registrant} />
+      <IndividualSummary person={registrant} workshop={<WorkshopSummary embedded reviewStyle title={course.title} reference={registrant.reference} dates={formatSessionDates(session.date, session.endDate)} time={`${session.startTime.slice(0, 5)} to ${session.endTime.slice(0, 5)} (Asia/Manila)`} venue={`${session.venueName}, ${session.city}`} priceCentavos={registrant.priceCentavos} priceRate={registrant.priceRate} />} />
       <EmailAmount label="Amount verified" amount={formatPesos(registrant.paidAmountCentavos)} />
       <EmailParagraph>{NO_REFUND_POLICY}</EmailParagraph>
       <EmailParagraph>For questions, reply to this email and include your registration reference.</EmailParagraph>
