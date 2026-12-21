@@ -13,6 +13,7 @@ import { InquiryActions, type InquiryDraft } from "@/components/crm/inquiry-acti
 import { InquiryEmails } from "@/components/crm/inquiry-emails";
 import { InquiryContacts } from "@/components/crm/inquiry-contacts";
 import { inquiryDurationLabels } from "@/features/crm/schemas";
+import { inquiryProgrammes } from "@/features/crm/inquiry-programmes";
 import { RefreshButton } from "@/components/refresh-button";
 import { ProgramChip } from "@/components/crm/program-chip";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ function InquiryDetail({ id }: { id: string }) {
   </div>;
 
   const overdue = isInquiryOverdue(inquiry);
+  const { primary, additional } = inquiryProgrammes(inquiry);
   const targetDates = inquiry.targetDateFrom
     ? inquiry.targetDateTo ? formatDateRange(inquiry.targetDateFrom, inquiry.targetDateTo) : formatDate(inquiry.targetDateFrom)
     : inquiry.targetDateText || "Not specified";
@@ -72,7 +74,7 @@ function InquiryDetail({ id }: { id: string }) {
           <Badge variant={inquiryStatusVariants[inquiry.status]}>{inquiryStatusLabels[inquiry.status]}</Badge>
           {overdue && <Badge variant="destructive">First reply overdue</Badge>}
         </Fact>
-        <Fact icon={Presentation} label="Programme"><span className="flex min-w-0 flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></Fact>
+        <Fact icon={Presentation} label="Primary programme"><ProgramChip program={primary} /></Fact>
         <Fact icon={Inbox} label="Received">{formatCrmTime(inquiry.createdAt)}</Fact>
         {inquiry.contactedAt
           ? <Fact icon={MailCheck} label="First reply">{formatCrmTime(inquiry.contactedAt)}</Fact>
@@ -117,14 +119,14 @@ function InquiryDetail({ id }: { id: string }) {
           </InfoCard>
           <InfoCard icon={GraduationCap} title="Training Request">
             <InfoList>
-              <InfoRow icon={Presentation} label="Programme"><span className="flex flex-wrap gap-1">{(inquiry.programs ?? [inquiry.program]).map(program => <ProgramChip key={program} program={program} />)}</span></InfoRow>
+              <InfoRow icon={Presentation} label="Primary programme"><ProgramChip program={primary} /></InfoRow>
               <InfoRow icon={CalendarClock} label="Training Duration">{inquiry.duration ? inquiryDurationLabels[inquiry.duration as keyof typeof inquiryDurationLabels] : "Not recorded"}</InfoRow>
               <InfoRow icon={Users} label="Attendees">{inquiry.attendees}</InfoRow>
               <InfoRow icon={CalendarDays} label="Target dates">{targetDates}</InfoRow>
               <InfoRow icon={MapPin} label="Venue">{inquiry.venue}</InfoRow>
-              <InfoRow icon={Sparkles} label="Also interested in">{inquiry.alsoInterested.length
-                ? <span className="flex flex-wrap gap-1.5">{inquiry.alsoInterested.map(item => <ProgramChip key={item} program={item} />)}</span>
-                : <span className="font-normal text-muted-foreground">None specified</span>}</InfoRow>
+              {additional.length > 0 && <InfoRow icon={Sparkles} label="Also interested in">
+                <span className="flex flex-wrap gap-1.5">{additional.map(item => <ProgramChip key={item} program={item} />)}</span>
+              </InfoRow>}
             </InfoList>
           </InfoCard>
           <InfoCard icon={MessageSquareText} title="Context" className="lg:col-span-2">
