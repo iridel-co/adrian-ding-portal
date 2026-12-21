@@ -159,6 +159,7 @@ function toWorkshopPreviewSource(detail: WorkshopDetail): WorkshopPreviewSource 
   return {
     ...workshop,
     tags: detail.tags,
+    clients: detail.clients,
     heroMedia: detail.heroMedia,
     primerVideoUrl: workshop.primerVideoUrl ?? "",
     defaultVenueMapUrl: workshop.defaultVenueMapUrl ?? ""

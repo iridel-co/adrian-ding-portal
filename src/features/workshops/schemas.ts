@@ -31,7 +31,8 @@ export const workshopSaveSchema = z.object({
   curriculum: stringListSchema,
   inclusions: stringListSchema,
   whatToExpect: stringListSchema,
-  tagIds: z.array(z.uuid())
+  tagIds: z.array(z.uuid()),
+  clientIds: z.array(z.uuid())
 });
 
 export type WorkshopSaveInput = z.input<typeof workshopSaveSchema>;

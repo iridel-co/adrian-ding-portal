@@ -162,6 +162,14 @@ Server-to-server calls ignore CORS.
 - `GET /api/public/industries` returns the groups in display order. Staff manage the groups in the portal at Content → Logo groups, so read the tab names from this endpoint and do not put them in website code. The portal starts with these 9 groups: Multi-nationals, Mega-corporations, Finance, Real Estate Development, Hotels & Resorts, Food & Retail, SMEs & Family Businesses, Schools & Universities, Associations.
 - Logo files have different sizes and shapes. Fit each logo in a fixed box with `object-fit: contain`, so the wall looks even.
 
+### Workshop client logos
+
+- Staff pick client logos for each workshop in the portal, in the workshop editor's Client Logos section.
+- `GET /api/public/workshops/:slug` returns them in `clients`, in the order staff picked them.
+- The workshop page shows them under the primer video, in the "Trusted by teams at" row.
+- Only published clients appear. Hide the row when `clients` is empty.
+- `logo` is `null` when the logo image is archived. Show `name` as text then.
+
 ### Deprecated fields
 
 | Field | Endpoint | Value |

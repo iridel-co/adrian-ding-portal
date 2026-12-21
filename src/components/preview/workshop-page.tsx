@@ -22,7 +22,7 @@ export function WorkshopPage({ model }: { model: PreviewModel }) {
       <HeroSection model={model} />
       <OverviewSection model={model} />
       <PrimerSection model={model} />
-      <ClientLogosSection />
+      <ClientLogosSection model={model} />
       <CoachSection />
       <CurriculumSection model={model} />
       <InclusionsSection model={model} />

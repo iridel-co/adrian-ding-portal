@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, primaryKey, smallint, text, uuid } from "drizzle-orm/pg-core";
 
 import { auditColumns, position, status, stringList } from "./columns";
 import { media } from "./media";
@@ -55,3 +55,20 @@ export const client = pgTable("client", {
   status: status(),
   ...auditColumns()
 });
+
+export const workshopClient = pgTable(
+  "workshop_client",
+  {
+    workshopId: uuid("workshop_id")
+      .notNull()
+      .references(() => workshop.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => client.id, { onDelete: "restrict" }),
+    position: position()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workshopId, table.clientId] }),
+    index("workshop_client_clientId_idx").on(table.clientId)
+  ]
+);

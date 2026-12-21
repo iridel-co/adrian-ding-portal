@@ -150,6 +150,14 @@ export const workshopListItemSchema = z
   })
   .meta({ id: "WorkshopListItem" });
 
+export const workshopClientSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    logo: mediaSchema.nullable()
+  })
+  .meta({ id: "WorkshopClient" });
+
 export const workshopDetailSchema = z
   .object({
     slug: z.string(),
@@ -171,6 +179,11 @@ export const workshopDetailSchema = z
     inclusions: z.array(z.string()),
     whatToExpect: z.array(z.string()),
     tags: z.array(z.string()),
+    clients: z
+      .array(workshopClientSchema)
+      .describe(
+        "The client logos for the \"Trusted by teams at\" row, in display order. Only published clients. Empty when none are picked: hide the row then."
+      ),
     sessions: z.array(sessionSchema)
   })
   .meta({ id: "WorkshopDetail" });

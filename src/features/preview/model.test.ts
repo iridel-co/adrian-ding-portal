@@ -30,7 +30,12 @@ const workshop: WorkshopPreviewSource = {
   defaultVenueMapUrl: "",
   defaultPriceCentavos: 650000,
   defaultPriceNote: "VAT exclusive",
-  defaultCapacity: 40
+  defaultCapacity: 40,
+  clients: [
+    { name: "Unilever", status: "published", logo: { url: "https://cdn.example.com/unilever.png", alt: "" } },
+    { name: "Draft Co", status: "draft", logo: null },
+    { name: "PLDT", status: "published", logo: null }
+  ]
 };
 
 const session: SessionPreviewSource = {
@@ -57,6 +62,15 @@ describe("buildWorkshopPreview", () => {
     expect(model.venueName).toBe("SEDA Ayala Center Cebu");
     expect(model.priceText).toBe("₱6,500");
     expect(model.capacity).toBe(40);
+  });
+
+  it("shows only published clients, in their picked order", () => {
+    const model = buildWorkshopPreview(workshop);
+
+    expect(model.clientLogos).toEqual([
+      { name: "Unilever", logo: { url: "https://cdn.example.com/unilever.png", alt: "" } },
+      { name: "PLDT", logo: null }
+    ]);
   });
 
   it("turns empty fields into null and drops blank list items", () => {

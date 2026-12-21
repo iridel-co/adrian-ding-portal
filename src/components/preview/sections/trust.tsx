@@ -1,7 +1,7 @@
 import { PlayCircle } from "lucide-react";
 
 import { Missing, SampleLabel } from "@/components/preview/placeholder";
-import { CLIENT_LOGOS, COACH } from "@/components/preview/sample-content";
+import { COACH } from "@/components/preview/sample-content";
 import type { PreviewModel } from "@/features/preview/model";
 
 export function PrimerSection({ model }: { model: PreviewModel }) {
@@ -26,27 +26,34 @@ export function PrimerSection({ model }: { model: PreviewModel }) {
   );
 }
 
-/* A row of client names in the place of client logos. */
-export function ClientLogosSection() {
+/* The workshop's client logos, grayscale. A client without a logo shows its name. */
+export function ClientLogosSection({ model }: { model: PreviewModel }) {
   return (
     <section className="bg-background py-14 lg:py-20">
       <div className="mx-auto max-w-5xl px-6 sm:px-8">
-        <div className="flex items-center gap-3">
-          <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">
-            Trusted by teams at
-          </p>
-          <SampleLabel />
-        </div>
-        <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
-          {CLIENT_LOGOS.map((client) => (
-            <span
-              key={client}
-              className="font-display text-2xl text-neutral-400 grayscale sm:text-[1.6rem]"
-            >
-              {client}
-            </span>
-          ))}
-        </div>
+        <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">
+          Trusted by teams at
+        </p>
+        {model.clientLogos.length > 0 ? (
+          <div className="mt-6 flex flex-wrap items-center gap-x-10 gap-y-8">
+            {model.clientLogos.map((client, index) =>
+              client.logo ? (
+                <img
+                  key={index}
+                  src={client.logo.url}
+                  alt={client.logo.alt || client.name}
+                  className="h-8 w-auto max-w-32 object-contain opacity-60 grayscale"
+                />
+              ) : (
+                <span key={index} className="font-display text-2xl text-neutral-400">
+                  {client.name}
+                </span>
+              )
+            )}
+          </div>
+        ) : (
+          <Missing className="mt-6">Add client logos. The site hides this row without them.</Missing>
+        )}
       </div>
     </section>
   );

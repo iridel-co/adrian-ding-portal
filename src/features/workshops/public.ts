@@ -1,7 +1,17 @@
 import "@tanstack/react-start/server-only";
 import { and, asc, eq, getTableColumns, inArray, lte, sql } from "drizzle-orm";
 
-import { media, registration, registrationBooking, taxonomyTerm, workshop, workshopSession, workshopTag } from "@/db/schema";
+import {
+  client,
+  media,
+  registration,
+  registrationBooking,
+  taxonomyTerm,
+  workshop,
+  workshopClient,
+  workshopSession,
+  workshopTag
+} from "@/db/schema";
 import type { DbOrTx } from "@/features/shared/db-types";
 import { NotFoundError } from "@/features/shared/errors";
 import { earlyBirdState, GROUP_DISCOUNT_TIERS } from "@/features/sessions/pricing";
@@ -129,6 +139,22 @@ async function loadTags(db: DbOrTx, workshopIds: string[]) {
   return byWorkshop;
 }
 
+async function loadClients(db: DbOrTx, workshopId: string) {
+  const rows = await db
+    .select({ client, logo: media })
+    .from(workshopClient)
+    .innerJoin(client, eq(client.id, workshopClient.clientId))
+    .leftJoin(media, and(eq(media.id, client.logoMediaId), isNotArchived(media.archivedAt)))
+    .where(and(eq(workshopClient.workshopId, workshopId), isPublished(client.status)))
+    .orderBy(asc(workshopClient.position));
+
+  return rows.map((row) => ({
+    id: row.client.id,
+    name: row.client.name,
+    logo: toPublicMedia(row.logo)
+  }));
+}
+
 const sessionColumns = {
   ...getTableColumns(workshopSession),
   reserved: sql<number>`(select count(*) from ${registration}
@@ -227,9 +253,10 @@ export async function getPublicWorkshopBySlug(db: DbOrTx, slug: string) {
   if (!found) throw new NotFoundError("Workshop not found.");
 
   const { workshop: row, heroMedia } = found;
-  const [tags, sessions] = await Promise.all([
+  const [tags, sessions, clients] = await Promise.all([
     loadTags(db, [row.id]),
-    loadSessions(db, [row.id], now)
+    loadSessions(db, [row.id], now),
+    loadClients(db, row.id)
   ]);
 
   return {
@@ -256,6 +283,7 @@ export async function getPublicWorkshopBySlug(db: DbOrTx, slug: string) {
     inclusions: row.inclusions,
     whatToExpect: row.whatToExpect,
     tags: tags.get(row.id) ?? [],
+    clients,
     sessions: sessions.get(row.id) ?? []
   };
 }
