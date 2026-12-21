@@ -1,0 +1,2 @@
+ALTER TABLE "client" ADD COLUMN "is_workshop_default" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "client_workshop_default_per_group_idx" ON "client" ("industry_term_id") WHERE "is_workshop_default";

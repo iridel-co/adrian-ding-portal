@@ -86,7 +86,8 @@ export const idInput = z.object({
 });
 
 export const createInput = z.object({
-  title: z.string().trim().min(1, "Enter a title.")
+  title: z.string().trim().min(1, "Enter a title."),
+  clientIds: z.array(z.uuid())
 });
 
 export const updateInput = z.object({

@@ -58,6 +58,11 @@ export const statusInput = z.object({
   status: z.enum(contentStatus.enumValues)
 });
 
+export const groupDefaultInput = z.object({
+  groupId: z.uuid(),
+  clientId: z.uuid().nullable()
+});
+
 export const reorderInput = z.object({
   ids: z.array(z.uuid())
 });

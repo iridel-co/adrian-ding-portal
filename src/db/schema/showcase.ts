@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, primaryKey, smallint, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, primaryKey, smallint, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { auditColumns, position, status, stringList } from "./columns";
 import { media } from "./media";
@@ -42,19 +42,31 @@ export const testimonial = pgTable("testimonial", {
   ...auditColumns()
 });
 
-/* A company on the client logo wall. */
-export const client = pgTable("client", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  logoMediaId: uuid("logo_media_id").references(() => media.id, { onDelete: "restrict" }),
-  industryTermId: uuid("industry_term_id").references(() => taxonomyTerm.id, {
-    onDelete: "restrict"
-  }),
-  isFeatured: boolean("is_featured").default(false).notNull(),
-  position: position(),
-  status: status(),
-  ...auditColumns()
-});
+/*
+  A company on the client logo wall.
+  isWorkshopDefault marks at most one client per group as the group's pick for new workshops.
+*/
+export const client = pgTable(
+  "client",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    logoMediaId: uuid("logo_media_id").references(() => media.id, { onDelete: "restrict" }),
+    industryTermId: uuid("industry_term_id").references(() => taxonomyTerm.id, {
+      onDelete: "restrict"
+    }),
+    isFeatured: boolean("is_featured").default(false).notNull(),
+    isWorkshopDefault: boolean("is_workshop_default").default(false).notNull(),
+    position: position(),
+    status: status(),
+    ...auditColumns()
+  },
+  (table) => [
+    uniqueIndex("client_workshop_default_per_group_idx")
+      .on(table.industryTermId)
+      .where(sql`${table.isWorkshopDefault}`)
+  ]
+);
 
 export const workshopClient = pgTable(
   "workshop_client",

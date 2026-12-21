@@ -268,6 +268,14 @@ export async function createWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
       .values({ title: data.title, slug, courseCode, ...createdByValues(actor.id) })
       .returning({ id: workshop.id });
 
+    const clientIds = [...new Set(data.clientIds)];
+    await assertPickableClients(tx, clientIds, []);
+    if (clientIds.length > 0) {
+      await tx
+        .insert(workshopClient)
+        .values(clientIds.map((clientId, position) => ({ workshopId: row.id, clientId, position })));
+    }
+
     await logActivity(tx, {
       userId: actor.id,
       action: "create",
@@ -276,7 +284,8 @@ export async function createWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
       changes: {
         title: { from: null, to: data.title },
         slug: { from: null, to: slug },
-        courseCode: { from: null, to: courseCode }
+        courseCode: { from: null, to: courseCode },
+        ...(clientIds.length > 0 && { clientIds: { from: null, to: clientIds } })
       }
     });
 
