@@ -226,6 +226,10 @@ The form can then open with no program selected.
 
 Each program card shows `title` and `summary` when it is closed.
 An open card shows `overview` and the `usefulFor` items under the label "Training outline".
+The open card uses two columns, both aligned to the top of the card.
+The left column shows `title`, which wraps when it is long, and `overview` below it.
+The right column shows the training outline.
+The Inquire button sits at the bottom right.
 `overview` is an empty string when the program has none. Hide the overview block then.
 
 ## Code layout

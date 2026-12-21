@@ -1,7 +1,9 @@
 /*
   Copies the "Programs we run in-house" section of the public /corporate-training page.
   From lg the cards form a vertical stack. With a fine pointer, one card is open at a time:
-  a closed card shows its summary, and the open card grows to show its overview and training outline.
+  a closed card shows its title and summary along its bottom edge.
+  The open card grows: its title and course overview move to the top left, its training outline to the top right,
+  and its Inquire button to the bottom right.
   Below lg, or without a fine pointer, every card stays open, and below lg the cards form a horizontal rail.
 */
 import { cn } from "cn";
@@ -43,13 +45,18 @@ function Reveal({ isShown, className, children }: { isShown: boolean; className?
   );
 }
 
-function CardDetail({ model }: { model: ProgramPreviewModel }) {
+function CourseOverview({ model }: { model: ProgramPreviewModel }) {
+  return (
+    <p className="text-sm leading-relaxed text-white/90 xl:text-base">
+      {model.overview ?? <Missing className="text-white">Add a course overview</Missing>}
+    </p>
+  );
+}
+
+function TrainingOutline({ model }: { model: ProgramPreviewModel }) {
   return (
     <>
-      <p className="text-sm leading-relaxed text-white/90">
-        {model.overview ?? <Missing className="text-white">Add a course overview</Missing>}
-      </p>
-      <p className="mt-4 text-sm font-semibold text-white">Training outline</p>
+      <p className="text-sm font-semibold text-white">Training outline</p>
       {model.usefulFor.length > 0 ? (
         <ul className="mt-2 space-y-1.5">
           {model.usefulFor.map((item, index) => (
@@ -62,13 +69,31 @@ function CardDetail({ model }: { model: ProgramPreviewModel }) {
       ) : (
         <Missing className="mt-2 text-white">Add a Training Outline item</Missing>
       )}
-      <div className="mt-5 flex justify-end">
-        <span className="relative isolate inline-flex shrink-0 items-center gap-2 overflow-hidden rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-black/25">
-          Inquire
-          <ArrowRight className="size-4" />
-        </span>
-      </div>
     </>
+  );
+}
+
+function InquireButton() {
+  return (
+    <div className="flex justify-end">
+      <span className="relative isolate inline-flex shrink-0 items-center gap-2 overflow-hidden rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-black/25">
+        Inquire
+        <ArrowRight className="size-4" />
+      </span>
+    </div>
+  );
+}
+
+/* From lg, a spacer that grows pushes the content after it down, and its transition slides that content. */
+function Spacer({ grows }: { grows: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        `hidden basis-0 transition-[flex-grow] duration-[420ms] ${EASE} motion-reduce:transition-none lg:block`,
+        grows ? "grow" : "grow-0"
+      )}
+    />
   );
 }
 
@@ -122,18 +147,27 @@ export function ProgramCard({ model, index, isInteractive, isOpen, onOpen }: Pro
           onFocus={onOpen}
         />
       )}
-      <div className="pointer-events-none relative z-20 flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between lg:gap-8 lg:p-8 xl:gap-12">
-        <h3
-          className={cn(
-            "text-xl leading-tight tracking-[-0.01em] text-balance text-white lg:shrink-0 lg:text-[1.65rem]",
-            isInteractive
-              ? "font-semibold lg:max-w-60"
-              : "mx-auto mb-2 max-w-[15.5rem] text-center font-extrabold lg:mx-0 lg:mb-0 lg:text-left"
-          )}
-        >
-          {title}
-        </h3>
-        <div className="w-full lg:max-w-sm">
+      <div className="pointer-events-none relative z-20 flex flex-col gap-4 p-5 sm:p-6 lg:flex-1 lg:flex-row lg:gap-8 lg:p-8 xl:gap-12">
+        <div className="flex min-w-0 flex-col lg:flex-1">
+          <Spacer grows={!showsDetail} />
+          <h3
+            className={cn(
+              "text-xl leading-tight tracking-[-0.01em] text-balance text-white lg:text-[1.65rem]",
+              isInteractive
+                ? "font-semibold"
+                : "mx-auto mb-2 max-w-[15.5rem] text-center font-extrabold lg:mx-0 lg:mb-0 lg:max-w-none lg:text-left"
+            )}
+          >
+            {title}
+          </h3>
+          <Reveal isShown={showsDetail}>
+            <div className="pt-4">
+              <CourseOverview model={model} />
+            </div>
+          </Reveal>
+        </div>
+        <div className="flex w-full flex-col lg:max-w-sm">
+          <Spacer grows={!showsDetail} />
           {isInteractive && (
             <Reveal isShown={!isOpen}>
               <p className="text-right text-sm leading-relaxed text-white/85 xl:text-base">
@@ -142,7 +176,13 @@ export function ProgramCard({ model, index, isInteractive, isOpen, onOpen }: Pro
             </Reveal>
           )}
           <Reveal isShown={showsDetail}>
-            <CardDetail model={model} />
+            <TrainingOutline model={model} />
+          </Reveal>
+          <Spacer grows={showsDetail} />
+          <Reveal isShown={showsDetail}>
+            <div className="pt-5">
+              <InquireButton />
+            </div>
           </Reveal>
         </div>
       </div>
