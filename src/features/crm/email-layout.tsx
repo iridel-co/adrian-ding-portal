@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Body, Button, Container, Head, Heading, Html, Preview, Section, Text } from "react-email";
+import { Body, Button, Container, Font, Head, Heading, Html, Preview, Section, Text } from "react-email";
 
-const sans = 'Arial, Helvetica, sans-serif';
+const sans = '"Red Hat Display", Arial, Helvetica, sans-serif';
 const serif = 'Georgia, "Times New Roman", serif';
 const brand = "#980f09";
 const ink = "#222222";
@@ -10,6 +10,10 @@ export function EmailLayout({ internal = false, preview, label, title, children 
   internal?: boolean; preview: string; label: string; title: string; children: ReactNode;
 }) {
   return <Html lang="en"><Head>
+    {[
+      [400, "bmyWckg"], [500, "bl6Wckg"], [600, "brKRckg"]
+    ].map(([weight, suffix]) => <Font key={weight} fontFamily="Red Hat Display" fallbackFontFamily="Arial" fontWeight={Number(weight)} fontStyle="normal"
+      webFont={{ url: `https://fonts.gstatic.com/s/redhatdisplay/v21/8vIf7wUr0m80wwYf0QCXZzYzUoTK8RZQvRd-D1NY${suffix}.ttf`, format: "truetype" }} />)}
     <meta name="color-scheme" content="light" />
     <style>{'@media only screen and (max-width:600px){.email-content>tbody>tr>td{padding:28px 20px!important}.email-title{font-size:32px!important}}'}</style>
   </Head><Preview>{preview}</Preview>
