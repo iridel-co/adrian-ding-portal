@@ -28,7 +28,7 @@ describe("Corporate E3 and N3 email content", async () => {
     const result = await corporateMessages({ ...data, fullName: null, email: null, phone: null,
       programs: ["Leadership", "Coaching"], duration: "pocket" }, "no-contact", config);
     expect(result.acknowledgment).toBeNull();
-    for (const value of ["Leadership, Coaching", "Pocket (2 hrs)", "Name: Not supplied", "Designation: HR Manager"]) {
+    for (const value of ["Programme: Leadership\n", "Also interested in: Coaching, Communication", "Pocket (2 hrs)", "Name: Not supplied", "Designation: HR Manager"]) {
       expect(result.notification.text).toContain(value);
     }
     expect(result.notification.html).not.toContain("null");
@@ -70,6 +70,34 @@ describe("Corporate E3 and N3 email content", async () => {
     expect(acknowledgment.text).toContain("Not fixed yet; next quarter");
     expect(acknowledgment.text).not.toContain("2027-01-12");
   });
+});
+
+it("separates the primary programme from deduplicated additional interests in both inquiry emails", async () => {
+  const messages = await corporateMessages({ ...data, programs: ["Leadership", "Coaching"],
+    alsoInterested: ["Coaching", "Leadership", "Communication"] }, "multi", config);
+  for (const message of [messages.acknowledgment!, messages.notification]) {
+    expect(message.text).toContain("Programme: Leadership\n");
+    expect(message.text).toContain("Also interested in: Coaching, Communication");
+    expect(message.text?.match(/Also interested in:/g)).toHaveLength(1);
+    expect(message.html).toMatch(/Programme<\/td><td[^>]*>Leadership<\/td>/);
+    expect(message.html).toContain("Coaching, Communication");
+    expect(message.html).toContain("<strong>Test &amp; Company</strong>");
+    expect(message.html).toContain("Red Hat Display");
+    expect(message.html).toContain('font-family:Georgia,');
+  }
+});
+
+it("omits additional interests for a single programme and preserves legacy interests", async () => {
+  const single = await corporateMessages({ ...data, programs: ["Leadership"], alsoInterested: [] }, "single", config);
+  for (const message of [single.acknowledgment!, single.notification]) {
+    expect(message.text).not.toContain("Also interested in");
+    expect(message.html).not.toContain("Also interested in");
+  }
+  const legacy = await corporateMessages(data, "legacy", config);
+  for (const message of [legacy.acknowledgment!, legacy.notification]) {
+    expect(message.text).toContain("Programme: Leadership\n");
+    expect(message.text).toContain("Also interested in: Communication");
+  }
 });
 
 it("sends N4 only to both staff with an escaped inquiry summary and Manila deadline", async () => {

@@ -20,9 +20,10 @@ export function corporateMessageHasPlaceholders(message: CrmEmailPayload) {
 export async function corporateMessages(data: CorporateMailData, id: string, config: CorporateMailConfig) {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  const summary = `Programme: ${data.programs?.join(", ") ?? data.program}\nTraining Duration: ${data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}`;
+  const { primary, additional } = inquiryProgrammes(data);
+  const summary = `Programme: ${primary}\nTraining Duration: ${data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"}\nAttendees: ${data.attendees}\nTarget date: ${targetDate}\nVenue: ${data.venue}${additional.length ? `\nAlso interested in: ${additional.join(", ")}` : ""}`;
   const acknowledgment = `Hello${data.fullName ? ` ${data.fullName}` : ""},\n\nThank you for your corporate training inquiry for ${data.company}. Our team will respond within two business days, Monday to Friday.\n\n${summary}\n\n${config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}\n\nFor questions, reply to this email or call ${config.CORPORATE_TEAM_PHONE ?? "[TEAM_PHONE]"}.\nReference: ${id}`;
-  const notification = `New corporate training inquiry\nReference: ${id}\nName: ${data.fullName ?? "Not supplied"}\nEmail: ${data.email ?? "Not supplied"}\nPhone: ${data.phone ?? "Not supplied"}\nCompany: ${data.company}\nDesignation: ${data.role}\n${summary}\nContext: ${data.context ?? "None provided"}\nAlso interested in: ${data.alsoInterested.join(", ") || "None"}\n\nView inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
+  const notification = `New corporate training inquiry\nReference: ${id}\nName: ${data.fullName ?? "Not supplied"}\nEmail: ${data.email ?? "Not supplied"}\nPhone: ${data.phone ?? "Not supplied"}\nCompany: ${data.company}\nDesignation: ${data.role}\n${summary}\nContext: ${data.context ?? "None provided"}\n\nView inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
   const [customerHtml, staffHtml] = await Promise.all([
     render(<CorporateAcknowledgmentEmail data={data} id={id} config={config} />),
     render(<CorporateNotificationEmail data={data} id={id} config={config} />)
@@ -53,10 +54,22 @@ View inquiry (staff sign-in required): ${config.CORPORATE_PORTAL_URL ?? "http://
   return corporateMessage(config, config.CORPORATE_INQUIRY_RECIPIENTS, "Corporate inquiry reply overdue", text, html);
 }
 
+function inquiryProgrammes(data: CorporateMailData) {
+  const primary = data.programs?.[0] ?? data.program;
+  const additional = [...new Set([...(data.programs?.slice(1) ?? []), ...data.alsoInterested])]
+    .filter(programme => programme !== primary);
+  return { primary, additional };
+}
+
+function AdditionalProgrammes({ data }: { data: CorporateMailData }) {
+  const { additional } = inquiryProgrammes(data);
+  return additional.length ? <EmailParagraph><strong>Also interested in</strong>{"\n"}{additional.join(", ")}</EmailParagraph> : null;
+}
+
 function corporateDetails(data: CorporateMailData): [string, string][] {
   const targetDate = data.targetDateFrom
     ? `${data.targetDateFrom}${data.targetDateTo ? ` to ${data.targetDateTo}` : ""}` : data.targetDateText!;
-  return [["Programme", data.programs?.join(", ") ?? data.program], ["Training Duration", data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
+  return [["Programme", inquiryProgrammes(data).primary], ["Training Duration", data.duration ? inquiryDurationLabels[data.duration] : "Not recorded"], ["Attendees", data.attendees], ["Target date", targetDate], ["Venue", data.venue]];
 }
 
 export function CorporateAcknowledgmentEmail({ data, id, config }: {
@@ -65,8 +78,9 @@ export function CorporateAcknowledgmentEmail({ data, id, config }: {
   const details = corporateDetails(data);
   return <EmailLayout preview="We received your training inquiry" label="CORPORATE TRAINING" title="We received your inquiry.">
       <EmailParagraph>Hello{data.fullName ? ` ${data.fullName}` : ""},</EmailParagraph>
-      <EmailParagraph>Thank you for your corporate training inquiry for {data.company}. Our team will respond within two business days, Monday to Friday.</EmailParagraph>
+      <EmailParagraph>Thank you for your corporate training inquiry for <strong>{data.company}</strong>. Our team will respond within two business days, Monday to Friday.</EmailParagraph>
       <EmailDetails rows={details} />
+      <AdditionalProgrammes data={data} />
       <EmailParagraph>{config.CORPORATE_CREDIBILITY_LINE ?? "[APPROVED_CREDIBILITY_LINE]"}</EmailParagraph>
       <EmailParagraph>For questions, reply to this email or call {config.CORPORATE_TEAM_PHONE ?? "[TEAM_PHONE]"}.</EmailParagraph>
       <EmailDetails rows={[["Reference", id]]} />
@@ -79,11 +93,11 @@ export function CorporateNotificationEmail({ data, id, config }: {
   const details = corporateDetails(data);
   const portalUrl = `${config.CORPORATE_PORTAL_URL ?? "http://localhost:3000"}/inquiries/${id}`;
   return <EmailLayout internal preview={`New inquiry from ${data.company}`} label="CORPORATE INQUIRIES / NEW" title="New training inquiry.">
-      <EmailParagraph>{data.company} has submitted a corporate training inquiry.</EmailParagraph>
+      <EmailParagraph><strong>{data.company}</strong> has submitted a corporate training inquiry.</EmailParagraph>
       <EmailDetails rows={[["Reference", id], ["Name", data.fullName ?? "Not supplied"], ["Email", data.email ?? "Not supplied"], ["Phone", data.phone ?? "Not supplied"],
         ["Company", data.company], ["Designation", data.role], ...details]} />
       <EmailParagraph><strong>Context</strong>{"\n"}{data.context ?? "None provided"}</EmailParagraph>
-      <EmailParagraph><strong>Also interested in</strong>{"\n"}{data.alsoInterested.join(", ") || "None"}</EmailParagraph>
+      <AdditionalProgrammes data={data} />
       <EmailButton internal href={portalUrl}>View inquiry in the portal</EmailButton>
     </EmailLayout>;
 }
