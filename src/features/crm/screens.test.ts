@@ -81,10 +81,27 @@ describe("Staff inquiry screens", () => {
     for (const text of ["Sample Company", "Maya", "Leadership", "First reply due", "Overdue", "Page 1"]) expect(html).toContain(text);
   });
   it("links programme chips that match a programme and leaves the rest plain", () => {
-    harness.result.data = { items: [{ ...inquiry, programs: ["Leadership", "Coaching"] }], hasMore: false };
+    harness.result.data = { items: [{ ...inquiry, programs: ["Leadership", "Coaching"] }, { ...inquiry, id: "other", program: "Unknown programme" }], hasMore: false };
     const html = render(ListRoute);
     expect(html).toContain("<a>Leadership</a>");
-    expect(html).toContain("Coaching</span>");
+    expect(html).toContain("Unknown programme</span>");
+    expect(html).not.toContain("Coaching");
+    expect(html).toContain("Primary programme");
+  });
+  it("separates primary and additional programmes without repeating selections", () => {
+    harness.result.data = { ...inquiry, programs: ["Leadership", "Coaching"], alsoInterested: ["Coaching", "Leadership", "Public speaking"] };
+    const html = render(DetailRoute);
+    expect(html.match(/Primary programme/g)).toHaveLength(2);
+    expect(html.match(/<a>Leadership<\/a>/g)).toHaveLength(2);
+    expect(html.match(/Coaching<\/span>/g)).toHaveLength(1);
+    expect(html.match(/Public speaking<\/span>/g)).toHaveLength(1);
+    expect(html.indexOf("Also interested in")).toBeLessThan(html.indexOf("Coaching</span>"));
+  });
+  it("preserves the legacy programme and hides additional interests when none were supplied", () => {
+    harness.result.data = { ...inquiry, programs: null, alsoInterested: [] };
+    const html = render(DetailRoute);
+    expect(html).toContain("<a>Leadership</a>");
+    expect(html).not.toContain("Also interested in");
   });
   it("shows missing contact details safely, multiple programmes, duration and additional contacts", () => {
     harness.result.data = { ...inquiry, fullName: null, email: null, phone: null, hasContactRoute: false,
