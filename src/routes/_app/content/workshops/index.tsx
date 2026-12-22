@@ -4,6 +4,7 @@ import { BookOpen, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
+import { ClientMultiPicker, type PickedClient } from "@/components/cms/client-picker";
 import { ContentListPage, EmptyState, FilterTabs, SearchInput } from "@/components/cms/content-list-page";
 import { ContentBulkActions, ContentRowActions } from "@/components/cms/content-status-actions";
 import { CreateDialogContent } from "@/components/cms/create-dialog";
@@ -31,6 +32,7 @@ import {
   TableRow,
   tableRowLinkClass
 } from "@/components/ui/table";
+import { workshopDefaultClientsQueryOptions } from "@/features/clients/functions";
 import { errorMessage } from "@/features/shared/error-message";
 import { formatDate } from "@/features/shared/format";
 import { paginationSearchSchema, sortDirection } from "@/features/shared/pagination";
@@ -39,7 +41,7 @@ import { $createWorkshop, $setWorkshopStatus, workshopsQueryOptions } from "@/fe
 import type { ContentStatus } from "@/features/shared/content-status";
 import { statusFilterSchema, workshopListSort } from "@/features/workshops/schemas";
 
-const TITLE_FIELDS = ["title"];
+const TITLE_FIELDS = ["title", "clientIds"];
 
 const searchSchema = z
   .object({
@@ -241,14 +243,23 @@ function NewWorkshopDialog() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState("");
+  const [pickedClients, setPickedClients] = useState<PickedClient[] | null>(null);
+  const defaultClients = useQuery({ ...workshopDefaultClientsQueryOptions(), enabled: isOpen });
+  const clients = pickedClients ?? defaultClients.data ?? [];
   const { fieldErrors, generalErrors, showErrors, clearFieldErrors, clearErrors } =
     useFormErrors(TITLE_FIELDS);
 
+  const reset = () => {
+    setTitle("");
+    setPickedClients(null);
+  };
+
   const create = useMutation({
-    mutationFn: () => $createWorkshop({ data: { title } }),
+    mutationFn: () =>
+      $createWorkshop({ data: { title, clientIds: clients.map((picked) => picked.id) } }),
     onSuccess: async ({ id }) => {
       setIsOpen(false);
-      setTitle("");
+      reset();
       await navigate({ to: "/content/workshops/$id", params: { id } });
     },
     onError: showErrors
@@ -260,6 +271,7 @@ function NewWorkshopDialog() {
       onOpenChange={(open) => {
         setIsOpen(open);
         clearErrors();
+        if (!open) reset();
       }}
     >
       <DialogTrigger asChild>
@@ -273,7 +285,7 @@ function NewWorkshopDialog() {
         title="New workshop"
         description="Start with a title. You can fill in the rest before you publish."
         submitLabel="Create draft"
-        isPending={create.isPending}
+        isPending={create.isPending || (defaultClients.isPending && pickedClients === null)}
         errors={generalErrors}
         onSubmit={() => create.mutate()}
       >
@@ -288,6 +300,13 @@ function NewWorkshopDialog() {
               clearFieldErrors("title");
             }}
           />
+        </Field>
+        <Field
+          label="Client logos"
+          errors={fieldErrors.clientIds}
+          hint="Starts with one logo from each logo group. Set each group's logo in Logo groups."
+        >
+          <ClientMultiPicker value={clients} onChange={setPickedClients} />
         </Field>
       </CreateDialogContent>
     </Dialog>

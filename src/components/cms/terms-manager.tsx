@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { Archive, ArchiveRestore, type LucideIcon, Pencil, Plus } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { ContentListPage, EmptyState, FilterTabs } from "@/components/cms/content-list-page";
@@ -42,11 +43,19 @@ const ACTIVE_COLUMNS = [
   { label: "Actions", className: "text-right" }
 ];
 
+/* With an extra column, the date shows only on wide screens so the table fits. */
+const COMPACT_DATE_CLASS = "hidden xl:table-cell";
+
 const ARCHIVED_COLUMNS = [
   { label: "Name" },
   { label: "Archived", className: "hidden sm:table-cell" },
   { label: "Actions", className: "text-right" }
 ];
+
+type ExtraColumn = {
+  label: string;
+  render: (term: TaxonomyTerm) => ReactNode;
+};
 
 type TermsManagerProps = {
   kind: TaxonomyKind;
@@ -55,6 +64,8 @@ type TermsManagerProps = {
   itemLabel: string;
   placeholder: string;
   icon: LucideIcon;
+  /* A column after the name, shown for active terms only. */
+  extraColumn?: ExtraColumn;
 };
 
 /* A list page for a set of filter terms, such as workshop tags: add, rename, archive and drag to order. */
@@ -64,14 +75,24 @@ export function TermsManager({
   description,
   itemLabel,
   placeholder,
-  icon
+  icon,
+  extraColumn
 }: TermsManagerProps) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>("active");
   const isActive = view === "active";
   const listOptions = termsQueryOptions({ kind, includeArchived: !isActive });
   const terms = useQuery(listOptions);
-  const columns = isActive ? ACTIVE_COLUMNS : ARCHIVED_COLUMNS;
+  const columns = isActive
+    ? extraColumn
+      ? [
+          ...ACTIVE_COLUMNS.slice(0, 2),
+          { label: extraColumn.label },
+          { label: "Added", className: COMPACT_DATE_CLASS },
+          ...ACTIVE_COLUMNS.slice(3)
+        ]
+      : ACTIVE_COLUMNS
+    : ARCHIVED_COLUMNS;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["taxonomy", kind] });
   const shownTerms = terms.data?.filter((term) => (term.archivedAt === null) === isActive);
@@ -132,7 +153,13 @@ export function TermsManager({
               getId={(term) => term.id}
               onReorder={handleReorder}
               disabled={!isActive}
-              renderRow={(term) => <TermCells term={term} onChanged={refresh} />}
+              renderRow={(term) => (
+                <TermCells
+                  term={term}
+                  extraCell={isActive ? extraColumn?.render(term) : undefined}
+                  onChanged={refresh}
+                />
+              )}
             />
           </Table>
         ))}
@@ -140,7 +167,13 @@ export function TermsManager({
   );
 }
 
-function TermCells({ term, onChanged }: { term: TaxonomyTerm; onChanged: () => Promise<void> }) {
+type TermCellsProps = {
+  term: TaxonomyTerm;
+  extraCell?: ReactNode;
+  onChanged: () => Promise<void>;
+};
+
+function TermCells({ term, extraCell, onChanged }: TermCellsProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(term.name);
   const isArchived = term.archivedAt !== null;
@@ -207,7 +240,13 @@ function TermCells({ term, onChanged }: { term: TaxonomyTerm; onChanged: () => P
           <span className={isArchived ? "text-muted-foreground" : "font-medium"}>{term.name}</span>
         )}
       </TableCell>
-      <TableCell className="hidden text-muted-foreground sm:table-cell">
+      {extraCell !== undefined && <TableCell>{extraCell}</TableCell>}
+      <TableCell
+        className={cn(
+          "text-muted-foreground",
+          extraCell !== undefined ? COMPACT_DATE_CLASS : "hidden sm:table-cell"
+        )}
+      >
         {new Date(term.archivedAt ?? term.createdAt).toLocaleDateString()}
       </TableCell>
       <TableCell>

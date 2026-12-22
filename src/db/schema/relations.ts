@@ -8,7 +8,7 @@ import { faq } from "./faq";
 import { media } from "./media";
 import { siteProfile } from "./profile";
 import { paymentAccount } from "./payments";
-import { client, inhouseProgram, testimonial } from "./showcase";
+import { client, inhouseProgram, testimonial, workshopClient } from "./showcase";
 import { taxonomyTerm } from "./taxonomy";
 import { workshop, workshopSession, workshopTag } from "./workshops";
 
@@ -27,6 +27,7 @@ export const relations = defineRelations(
     paymentAccount,
     testimonial,
     client,
+    workshopClient,
     siteProfile,
     faq,
     activityLog,
@@ -53,7 +54,12 @@ export const relations = defineRelations(
     workshop: {
       heroMedia: r.one.media({ from: r.workshop.heroMediaId, to: r.media.id }),
       tags: r.many.workshopTag({ from: r.workshop.id, to: r.workshopTag.workshopId }),
-      sessions: r.many.workshopSession({ from: r.workshop.id, to: r.workshopSession.workshopId })
+      sessions: r.many.workshopSession({ from: r.workshop.id, to: r.workshopSession.workshopId }),
+      clients: r.many.workshopClient({ from: r.workshop.id, to: r.workshopClient.workshopId })
+    },
+    workshopClient: {
+      workshop: r.one.workshop({ from: r.workshopClient.workshopId, to: r.workshop.id }),
+      client: r.one.client({ from: r.workshopClient.clientId, to: r.client.id })
     },
     workshopTag: {
       workshop: r.one.workshop({ from: r.workshopTag.workshopId, to: r.workshop.id }),

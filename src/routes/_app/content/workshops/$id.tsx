@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Archive,
   Backpack,
+  Building2,
   CalendarDays,
   FileText,
   Globe,
@@ -24,6 +25,7 @@ import { EmptyState } from "@/components/cms/content-list-page";
 import { EditorShell, EditorSkeleton, type StatusAction } from "@/components/cms/editor-shell";
 import { Crumb } from "@/components/crm/detail-parts";
 import { Field, FormSection } from "@/components/cms/form-section";
+import { ClientMultiPicker, type PickedClient } from "@/components/cms/client-picker";
 import { MediaField } from "@/components/cms/media-field";
 import type { PickedMedia } from "@/components/cms/media-picker";
 import { MoneyField } from "@/components/cms/money-field";
@@ -81,11 +83,13 @@ type WorkshopForm = {
   inclusions: string[];
   whatToExpect: string[];
   tags: PickedTerm[];
+  clients: PickedClient[];
 };
 
 const FIELD_ALIASES: FieldAliases = {
   heroMediaId: "heroMedia",
-  tagIds: "tags"
+  tagIds: "tags",
+  clientIds: "clients"
 };
 
 function toForm(detail: WorkshopDetail): WorkshopForm {
@@ -109,16 +113,18 @@ function toForm(detail: WorkshopDetail): WorkshopForm {
     curriculum: workshop.curriculum,
     inclusions: workshop.inclusions,
     whatToExpect: workshop.whatToExpect,
-    tags: detail.tags
+    tags: detail.tags,
+    clients: detail.clients
   };
 }
 
 function toSaveInput(form: WorkshopForm) {
-  const { heroMedia, tags, ...values } = form;
+  const { heroMedia, tags, clients, ...values } = form;
   return {
     ...values,
     heroMediaId: heroMedia?.id ?? null,
-    tagIds: tags.map((tag) => tag.id)
+    tagIds: tags.map((tag) => tag.id),
+    clientIds: clients.map((picked) => picked.id)
   };
 }
 
@@ -222,6 +228,17 @@ function WorkshopEditor({ detail }: { detail: WorkshopDetail }) {
               value={values.tags}
               onChange={(tags) => setField("tags", tags)}
               addLabel="Choose tags"
+            />
+          </FormSection>
+          <FormSection
+            icon={Building2}
+            title="Client Logos"
+            description="Shows under the primer video as “Trusted by teams at”."
+            errors={fieldErrors.clients}
+          >
+            <ClientMultiPicker
+              value={values.clients}
+              onChange={(clients) => setField("clients", clients)}
             />
           </FormSection>
           <UpcomingSessions workshopId={workshop.id} sessions={detail.upcomingSessions} />

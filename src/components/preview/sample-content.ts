@@ -4,8 +4,6 @@ export const NAV_LINKS = ["About", "Workshops", "Corporate Training", "Gallery"]
 
 export const SOCIAL_NETWORKS = ["Instagram", "Facebook", "LinkedIn", "YouTube", "TikTok"];
 
-export const CLIENT_LOGOS = ["HSBC", "Petron", "Wipro", "Unilever", "PLDT", "Nestlé", "Toyota"];
-
 export const COACH = {
   name: "Coach Adrian Ding",
   bio: "Adrian has spent more than twenty years in the training circuit. He works with teams from the country's top companies on leadership, sales and communication.",

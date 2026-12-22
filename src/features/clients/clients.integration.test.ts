@@ -15,8 +15,17 @@ vi.mock("@/features/media/r2", () => ({
 
 import { relations } from "@/db/schema";
 import { clientSaveSchema } from "@/features/clients/schemas";
-import { createClient, listClients, reorderClients, setClientStatus, updateClient } from "@/features/clients/service";
+import {
+  createClient,
+  getWorkshopDefaultClients,
+  listClients,
+  reorderClients,
+  setClientStatus,
+  setGroupDefaultClient,
+  updateClient
+} from "@/features/clients/service";
 import { listPublicClients, listPublicIndustries } from "@/features/showcase/public";
+import { createWorkshop } from "@/features/workshops/service";
 
 // Explicit opt-in only. Never use DATABASE_URL or the application's DB client.
 const isolatedUrl = process.env.CRM_INTEGRATION_DATABASE_URL;
@@ -70,6 +79,22 @@ describe.skipIf(!isolatedUrl)("client logos", () => {
     const [row] = await sql<{ id: string }[]>`select id from taxonomy_term
       where kind = 'client_industry' and name = ${name} and archived_at is null`;
     return row.id;
+  }
+
+  async function publishClient(name: string, group: string) {
+    const { id } = await createClient(db, actor, { name });
+    await updateClient(db, actor, {
+      id,
+      values: { name, logoMediaId: await addLogo(), industryTermId: await groupId(group), isFeatured: false }
+    });
+    await setClientStatus(db, actor, { id, status: "published" });
+    return id;
+  }
+
+  async function defaultFor(group: string) {
+    const groupClients = await sql<{ id: string }[]>`select id from client where industry_term_id = ${await groupId(group)}`;
+    const groupIds = groupClients.map((row) => row.id);
+    return (await getWorkshopDefaultClients(db)).filter((picked) => groupIds.includes(picked.id)).map((picked) => picked.name);
   }
 
   beforeAll(async () => {
@@ -198,5 +223,49 @@ describe.skipIf(!isolatedUrl)("client logos", () => {
 
     const wall = (await listPublicClients(db, { featured: false })).map((item) => item.id).filter((id) => ids.includes(id));
     expect(wall).toEqual([ids[1], ids[0]]);
+  });
+
+  it("gives new workshops the group's pick, else its first published client", async () => {
+    await publishClient("Shangri-La", "Hotels & Resorts");
+    const second = await publishClient("Marriott", "Hotels & Resorts");
+    await createClient(db, actor, { name: "Draft Hotel" });
+    expect(await defaultFor("Hotels & Resorts")).toEqual(["Shangri-La"]);
+
+    await setGroupDefaultClient(db, actor, { groupId: await groupId("Hotels & Resorts"), clientId: second });
+    expect(await defaultFor("Hotels & Resorts")).toEqual(["Marriott"]);
+
+    await setGroupDefaultClient(db, actor, { groupId: await groupId("Hotels & Resorts"), clientId: null });
+    expect(await defaultFor("Hotels & Resorts")).toEqual(["Shangri-La"]);
+    expect(await sql`select count(*)::int as n from client where is_workshop_default`).toEqual([{ n: 0 }]);
+  });
+
+  it("accepts only a published client from the same group as the pick", async () => {
+    const elsewhere = await publishClient("Jollibee", "Food & Retail");
+    const draft = await createClient(db, actor, { name: "Draft Bank" });
+    const finance = await groupId("Finance");
+    await expect(setGroupDefaultClient(db, actor, { groupId: finance, clientId: elsewhere })).rejects.toThrow(/published client/);
+    await expect(setGroupDefaultClient(db, actor, { groupId: finance, clientId: draft.id })).rejects.toThrow(/published client/);
+  });
+
+  it("drops the pick when the client moves to another group", async () => {
+    const id = await publishClient("Ayala Land", "Real Estate Development");
+    await setGroupDefaultClient(db, actor, { groupId: await groupId("Real Estate Development"), clientId: id });
+
+    const values = { name: "Ayala Land", logoMediaId: await addLogo(), industryTermId: await groupId("Associations"), isFeatured: false };
+    await updateClient(db, actor, { id, values });
+    expect(await sql`select is_workshop_default from client where id = ${id}`).toEqual([{ is_workshop_default: false }]);
+  });
+
+  it("saves the picked clients on a new workshop and refuses archived ones", async () => {
+    const kept = await publishClient("Globe", "SMEs & Family Businesses");
+    const archived = await publishClient("Old Corp", "SMEs & Family Businesses");
+    await setClientStatus(db, actor, { id: archived, status: "archived" });
+
+    const { id } = await createWorkshop(db, actor, { title: "Synthetic workshop", clientIds: [kept] });
+    expect(await sql`select client_id, position from workshop_client where workshop_id = ${id}`).toEqual([
+      { client_id: kept, position: 0 }
+    ]);
+
+    await expect(createWorkshop(db, actor, { title: "Another workshop", clientIds: [archived] })).rejects.toThrow(/archived/);
   });
 });

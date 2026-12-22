@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { getDb } from "@/db";
 import {
   createInput,
+  groupDefaultInput,
   idInput,
   listInput,
   reorderInput,
@@ -14,9 +15,11 @@ import {
 import {
   createClient,
   getClient,
+  getWorkshopDefaultClients,
   listClients,
   reorderClients,
   setClientStatus,
+  setGroupDefaultClient,
   updateClient
 } from "@/features/clients/service";
 import { authMiddleware } from "@/lib/auth.functions";
@@ -50,6 +53,21 @@ export const $reorderClients = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(reorderInput)
   .handler(({ data, context }) => reorderClients(getDb(), context.user, data));
+
+export const $setGroupDefaultClient = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(groupDefaultInput)
+  .handler(({ data, context }) => setGroupDefaultClient(getDb(), context.user, data));
+
+export const $getWorkshopDefaultClients = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(() => getWorkshopDefaultClients(getDb()));
+
+export const workshopDefaultClientsQueryOptions = () =>
+  queryOptions({
+    queryKey: ["clients", "workshop-defaults"],
+    queryFn: () => $getWorkshopDefaultClients()
+  });
 
 export type ClientListItem = Awaited<ReturnType<typeof $listClients>>[number];
 

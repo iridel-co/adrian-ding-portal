@@ -2,7 +2,7 @@ import "@tanstack/react-start/server-only";
 import { and, asc, desc, eq, gte, ilike, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { media, taxonomyTerm, user, workshop, workshopSession, workshopTag } from "@/db/schema";
+import { client, media, taxonomyTerm, user, workshop, workshopClient, workshopSession, workshopTag } from "@/db/schema";
 import { publicMediaUrl } from "@/features/media/r2";
 import type { Actor } from "@/features/shared/actor";
 import {
@@ -22,6 +22,7 @@ import { escapeLike, fetchPage, sortOrder } from "@/features/shared/list-query";
 import { assertPublishable } from "@/features/shared/publish";
 import { assertSlugAvailable } from "@/features/shared/slug";
 import { manilaToday } from "@/features/shared/time";
+import { isNotArchived } from "@/features/shared/visibility";
 import { allocateCourseCode, courseCodeSortKey } from "@/features/workshops/course-code";
 import { workshopSlug } from "@/features/workshops/course-number";
 import {
@@ -58,6 +59,30 @@ async function getTagIds(db: DbOrTx, workshopId: string) {
     .orderBy(asc(workshopTag.position));
 
   return rows.map((row) => row.termId);
+}
+
+async function getClientIds(db: DbOrTx, workshopId: string) {
+  const rows = await db
+    .select({ clientId: workshopClient.clientId })
+    .from(workshopClient)
+    .where(eq(workshopClient.workshopId, workshopId))
+    .orderBy(asc(workshopClient.position));
+
+  return rows.map((row) => row.clientId);
+}
+
+/* A newly picked client must exist and not be archived. Clients already on the workshop may stay. */
+async function assertPickableClients(db: DbOrTx, clientIds: string[], keptIds: string[]) {
+  const newIds = clientIds.filter((id) => !keptIds.includes(id));
+  if (newIds.length === 0) return;
+
+  const rows = await db
+    .select({ id: client.id })
+    .from(client)
+    .where(and(inArray(client.id, newIds), ne(client.status, "archived")));
+  if (rows.length !== newIds.length) {
+    throw new CmsValidationError("A picked client is archived or no longer exists. Pick again.");
+  }
 }
 
 async function findUpcomingActiveSessions(db: DbOrTx, workshopId: string) {
@@ -173,6 +198,21 @@ export async function getWorkshop(db: DbOrTx, data: z.infer<typeof idInput>) {
     .where(eq(workshopTag.workshopId, data.id))
     .orderBy(asc(workshopTag.position));
 
+  const clients = await db
+    .select({
+      id: client.id,
+      name: client.name,
+      status: client.status,
+      logoKey: media.key,
+      logoAlt: media.alt
+    })
+    .from(workshopClient)
+    .innerJoin(client, eq(client.id, workshopClient.clientId))
+    /* Same as the public site: an archived image shows as no logo. */
+    .leftJoin(media, and(eq(media.id, client.logoMediaId), isNotArchived(media.archivedAt)))
+    .where(eq(workshopClient.workshopId, data.id))
+    .orderBy(asc(workshopClient.position));
+
   const upcomingSessions = await db
     .select({
       id: workshopSession.id,
@@ -203,6 +243,10 @@ export async function getWorkshop(db: DbOrTx, data: z.infer<typeof idInput>) {
       name: tag.name,
       isArchived: tag.archivedAt !== null
     })),
+    clients: clients.map(({ logoKey, logoAlt, ...row }) => ({
+      ...row,
+      logo: logoKey ? { url: publicMediaUrl(logoKey), alt: logoAlt ?? "" } : null
+    })),
     upcomingSessions,
     updatedByName: editor?.name ?? null
   };
@@ -224,6 +268,14 @@ export async function createWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
       .values({ title: data.title, slug, courseCode, ...createdByValues(actor.id) })
       .returning({ id: workshop.id });
 
+    const clientIds = [...new Set(data.clientIds)];
+    await assertPickableClients(tx, clientIds, []);
+    if (clientIds.length > 0) {
+      await tx
+        .insert(workshopClient)
+        .values(clientIds.map((clientId, position) => ({ workshopId: row.id, clientId, position })));
+    }
+
     await logActivity(tx, {
       userId: actor.id,
       action: "create",
@@ -232,7 +284,8 @@ export async function createWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
       changes: {
         title: { from: null, to: data.title },
         slug: { from: null, to: slug },
-        courseCode: { from: null, to: courseCode }
+        courseCode: { from: null, to: courseCode },
+        ...(clientIds.length > 0 && { clientIds: { from: null, to: clientIds } })
       }
     });
 
@@ -241,7 +294,8 @@ export async function createWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
 }
 
 export async function updateWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typeof updateInput>) {
-  const { tagIds, ...content } = data.values;
+  const { tagIds, clientIds: pickedClientIds, ...content } = data.values;
+  const clientIds = [...new Set(pickedClientIds)];
 
   await db.transaction(async (tx) => {
     // Registration intake locks the workshop before its session and counter.
@@ -259,6 +313,8 @@ export async function updateWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
     const values = { ...content, slug };
 
     const beforeTagIds = await getTagIds(tx, data.id);
+    const beforeClientIds = await getClientIds(tx, data.id);
+    await assertPickableClients(tx, clientIds, beforeClientIds);
     if (before.status === "published") {
       assertPublishable(workshopPublishSchema, { ...values, tagIds }, WORKSHOP_FIELD_LABELS);
     }
@@ -275,7 +331,17 @@ export async function updateWorkshop(db: DbOrTx, actor: Actor, data: z.infer<typ
         .values(tagIds.map((termId, position) => ({ workshopId: data.id, termId, position })));
     }
 
-    const changes = diffChanges({ ...before, tagIds: beforeTagIds }, { ...values, tagIds });
+    await tx.delete(workshopClient).where(eq(workshopClient.workshopId, data.id));
+    if (clientIds.length > 0) {
+      await tx
+        .insert(workshopClient)
+        .values(clientIds.map((clientId, position) => ({ workshopId: data.id, clientId, position })));
+    }
+
+    const changes = diffChanges(
+      { ...before, tagIds: beforeTagIds, clientIds: beforeClientIds },
+      { ...values, tagIds, clientIds }
+    );
     if (Object.keys(changes).length > 0) {
       await logActivity(tx, {
         userId: actor.id,

@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { z } from "zod";
 
 import { client, media, taxonomyTerm, user } from "@/db/schema";
@@ -7,6 +7,7 @@ import {
   CLIENT_FIELD_LABELS,
   clientPublishSchema,
   type createInput,
+  type groupDefaultInput,
   type idInput,
   type listInput,
   type reorderInput,
@@ -81,6 +82,8 @@ export async function listClients(db: DbOrTx, data: z.infer<typeof listInput>) {
       status: client.status,
       position: client.position,
       isFeatured: client.isFeatured,
+      isWorkshopDefault: client.isWorkshopDefault,
+      industryTermId: client.industryTermId,
       updatedAt: client.updatedAt,
       logoKey: media.key,
       logoAlt: media.alt,
@@ -152,9 +155,14 @@ export async function updateClient(db: DbOrTx, actor: Actor, data: z.infer<typeo
       assertPublishable(clientPublishSchema, await publishableValues(tx, values), CLIENT_FIELD_LABELS);
     }
 
+    const leavesGroup = values.industryTermId !== before.industryTermId;
     await tx
       .update(client)
-      .set({ ...values, ...updatedByValues(actor.id) })
+      .set({
+        ...values,
+        ...(leavesGroup && { isWorkshopDefault: false }),
+        ...updatedByValues(actor.id)
+      })
       .where(eq(client.id, data.id));
 
     const changes = diffChanges(before, values);
@@ -210,4 +218,90 @@ export async function reorderClients(db: DbOrTx, actor: Actor, data: z.infer<typ
       changes: { order: { from: null, to: data.ids } }
     });
   });
+}
+
+/* Makes one published client the group's pick for new workshops, or clears the pick with null. */
+export async function setGroupDefaultClient(db: DbOrTx, actor: Actor, data: z.infer<typeof groupDefaultInput>) {
+  await db.transaction(async (tx) => {
+    if (data.clientId !== null) {
+      const [picked] = await tx
+        .select({ id: client.id })
+        .from(client)
+        .where(
+          and(
+            eq(client.id, data.clientId),
+            eq(client.industryTermId, data.groupId),
+            eq(client.status, "published")
+          )
+        );
+      if (!picked) throw new CmsValidationError("Pick a published client from this group.");
+    }
+
+    const [before] = await tx
+      .select({ id: client.id })
+      .from(client)
+      .where(and(eq(client.industryTermId, data.groupId), eq(client.isWorkshopDefault, true)));
+
+    await tx
+      .update(client)
+      .set({ isWorkshopDefault: false, ...updatedByValues(actor.id) })
+      .where(and(eq(client.industryTermId, data.groupId), eq(client.isWorkshopDefault, true)));
+
+    if (data.clientId !== null) {
+      await tx
+        .update(client)
+        .set({ isWorkshopDefault: true, ...updatedByValues(actor.id) })
+        .where(eq(client.id, data.clientId));
+    }
+
+    await logActivity(tx, {
+      userId: actor.id,
+      action: "update",
+      entityType: "client_industry",
+      entityId: data.groupId,
+      changes: { workshopDefaultClientId: { from: before?.id ?? null, to: data.clientId } }
+    });
+  });
+}
+
+/*
+  The client logos a new workshop starts with: one published client per active group, in group order.
+  A group's pick comes first. Without a published pick, the group's first published client in wall order is used.
+*/
+export async function getWorkshopDefaultClients(db: DbOrTx) {
+  const rows = await db
+    .select({
+      id: client.id,
+      name: client.name,
+      status: client.status,
+      isWorkshopDefault: client.isWorkshopDefault,
+      groupId: taxonomyTerm.id,
+      logoKey: media.key,
+      logoAlt: media.alt
+    })
+    .from(client)
+    .innerJoin(taxonomyTerm, eq(taxonomyTerm.id, client.industryTermId))
+    .leftJoin(media, and(eq(media.id, client.logoMediaId), isNotArchived(media.archivedAt)))
+    .where(
+      and(
+        eq(client.status, "published"),
+        eq(taxonomyTerm.kind, "client_industry"),
+        isNotArchived(taxonomyTerm.archivedAt)
+      )
+    )
+    .orderBy(asc(taxonomyTerm.position), desc(client.isWorkshopDefault), asc(client.position), asc(client.createdAt));
+
+  const seenGroups = new Set<string>();
+  const picks = rows.filter((row) => {
+    if (seenGroups.has(row.groupId)) return false;
+    seenGroups.add(row.groupId);
+    return true;
+  });
+
+  return picks.map(({ id, name, status, logoKey, logoAlt }) => ({
+    id,
+    name,
+    status,
+    logo: logoKey ? { url: publicMediaUrl(logoKey), alt: logoAlt ?? "" } : null
+  }));
 }

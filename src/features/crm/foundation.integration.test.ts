@@ -1326,7 +1326,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const [tag] = await sql`insert into taxonomy_term (kind, name) values ('workshop_tag', ${randomUUID()}) returning id`;
     const [course] = await db.select().from(workshop).where(eq(workshop.id, fixture.courseId));
     const values = workshopSaveSchema.parse({ ...course, summary: "Synthetic summary", intro: "Synthetic introduction",
-      heroMediaId: qrMediaId, defaultPriceCentavos: 10000, defaultCapacity: 20, tagIds: [tag.id],
+      heroMediaId: qrMediaId, defaultPriceCentavos: 10000, defaultCapacity: 20, tagIds: [tag.id], clientIds: [],
       outcomes: ["Synthetic outcome"], curriculum: ["Synthetic curriculum"], defaultVenueMapUrl: "" });
     await updateWorkshop(db, actor, { id: fixture.courseId, values });
     vi.mocked(readPaymentQr).mockImplementationOnce(async () => {
@@ -1903,8 +1903,8 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
   });
 
   it("gives each new workshop the next course number", async () => {
-    const first = await createWorkshop(db, actor, { title: "Synthetic first workshop" });
-    const second = await createWorkshop(db, actor, { title: "Synthetic second workshop" });
+    const first = await createWorkshop(db, actor, { title: "Synthetic first workshop", clientIds: [] });
+    const second = await createWorkshop(db, actor, { title: "Synthetic second workshop", clientIds: [] });
     const codes = await sql`select id, course_code from workshop where id in (${first.id}, ${second.id})`;
     const codeOf = (id: string) => Number(codes.find(row => row.id === id)?.course_code);
     expect(codeOf(second.id)).toBe(codeOf(first.id) + 1);
@@ -1916,7 +1916,7 @@ describe.skipIf(!isolatedUrl)("CRM database foundation", () => {
     const fixture = await workshopFixture();
     const row = await saveRegistration(fixture.sessions[1], fixture.courseCode);
     const [course] = await db.select().from(workshop).where(eq(workshop.id, fixture.courseId));
-    const values = workshopSaveSchema.parse({ ...course, title: "Renamed synthetic workshop", tagIds: [],
+    const values = workshopSaveSchema.parse({ ...course, title: "Renamed synthetic workshop", tagIds: [], clientIds: [],
       primerVideoUrl: course.primerVideoUrl ?? "", defaultVenueMapUrl: course.defaultVenueMapUrl ?? "" });
     await updateWorkshop(db, actor, { id: fixture.courseId, values });
     expect((await sql`select course_code from workshop where id = ${fixture.courseId}`)[0].course_code).toBe(fixture.courseCode);

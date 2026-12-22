@@ -36,7 +36,8 @@ export const previewModelSchema = z.object({
   earlyBirdPriceText: z.string().nullable(),
   earlyBirdEndsText: z.string().nullable(),
   groupDiscountTags: z.array(z.string()),
-  capacity: z.number().nullable()
+  capacity: z.number().nullable(),
+  clientLogos: z.array(z.object({ name: z.string(), logo: imageSchema.nullable() }))
 });
 
 export type PreviewModel = z.infer<typeof previewModelSchema>;
@@ -116,6 +117,7 @@ export type WorkshopPreviewSource = {
   defaultPriceCentavos: number | null;
   defaultPriceNote: string;
   defaultCapacity: number | null;
+  clients: { name: string; status: string; logo: PreviewImage | null }[];
 };
 
 export type SessionPreviewSource = {
@@ -204,7 +206,11 @@ export function buildWorkshopPreview(
     earlyBirdPriceText: null,
     earlyBirdEndsText: null,
     groupDiscountTags: GROUP_DISCOUNT_TAGS,
-    capacity: workshop.defaultCapacity
+    capacity: workshop.defaultCapacity,
+    /* Same as the public site: only published clients show. */
+    clientLogos: workshop.clients
+      .filter((client) => client.status === "published")
+      .map(({ name, logo }) => ({ name, logo }))
   };
 }
 
